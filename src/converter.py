@@ -1,6 +1,8 @@
 import threading
+import concurrent.futures
 from pathlib import Path
 from tkinter import messagebox
+import time
 
 # 导入原有的功能函数
 from main import extract_images_from_pdf, generate_iiif, ensure_dirs, update_output_paths, update_newspaper_collection, to_pinyin
@@ -15,13 +17,31 @@ class Converter:
 
     def validate_inputs(self):
         """验证输入参数"""
-        if not self.config.pdf_path.get():
-            messagebox.showerror("错误", "请先选择PDF文件")
-            return False
+        if self.config.is_batch_mode.get():
+            # 批处理模式验证
+            if not self.config.batch_folder_path.get():
+                messagebox.showerror("错误", "请先选择批处理文件夹")
+                return False
+            
+            folder_path = Path(self.config.batch_folder_path.get())
+            if not folder_path.exists():
+                messagebox.showerror("错误", "选择的文件夹不存在")
+                return False
+            
+            # 检查文件夹中是否有PDF文件
+            pdf_files = list(folder_path.glob("*.pdf"))
+            if not pdf_files:
+                messagebox.showerror("错误", "所选文件夹中没有找到PDF文件")
+                return False
+        else:
+            # 单文件模式验证
+            if not self.config.pdf_path.get():
+                messagebox.showerror("错误", "请先选择PDF文件")
+                return False
 
-        if not Path(self.config.pdf_path.get()).exists():
-            messagebox.showerror("错误", "选择的PDF文件不存在")
-            return False
+            if not Path(self.config.pdf_path.get()).exists():
+                messagebox.showerror("错误", "选择的PDF文件不存在")
+                return False
 
         return True
 
@@ -32,20 +52,25 @@ class Converter:
             print("输入验证失败")
             return
 
-        # 从PDF路径解析元数据
-        self.config.parse_pdf_path(self.config.pdf_path.get())
-
         print("输入验证成功，准备开始转换")
 
         # 禁用转换按钮并启动进度条
         self.ui_builder.start_progress()
 
-        # 在新线程中执行转换
-        thread = threading.Thread(target=self.conversion_thread)
+        # 根据模式选择转换方法
+        if self.config.is_batch_mode.get():
+            # 批处理模式
+            thread = threading.Thread(target=self.batch_conversion_thread)
+        else:
+            # 单文件模式
+            # 从PDF路径解析元数据
+            self.config.parse_pdf_path(self.config.pdf_path.get())
+            thread = threading.Thread(target=self.single_conversion_thread)
+        
         thread.daemon = True
         thread.start()
 
-    def conversion_thread(self):
+    def single_conversion_thread(self):
         """转换线程"""
         try:
             # 开始记录日志
@@ -137,3 +162,144 @@ class Converter:
         finally:
             # 恢复UI状态
             self.ui_builder.root.after(0, self.ui_builder.stop_progress)
+    
+    def batch_conversion_thread(self):
+        """批处理转换线程"""
+        try:
+            # 开始记录日志
+            self.logger.start_logging(self.config)
+            
+            # 获取所有PDF文件
+            folder_path = Path(self.config.batch_folder_path.get())
+            pdf_files = list(folder_path.glob("*.pdf"))
+            
+            self.logger.log_message(f"开始批处理转换，共找到 {len(pdf_files)} 个PDF文件")
+            self.logger.log_message(f"最大并发数: {self.config.max_concurrent_jobs.get()}")
+            
+            # 更新输出路径
+            update_output_paths(self.config.output_dir.get())
+            
+            # 确保输出目录存在
+            self.logger.log_message("创建输出目录...")
+            ensure_dirs()
+            
+            # 重定向标准输出到日志
+            original_stdout = self.logger.redirect_stdout()
+            
+            try:
+                # 使用线程池进行并行处理
+                successful_conversions = 0
+                failed_conversions = 0
+                
+                with concurrent.futures.ThreadPoolExecutor(max_workers=self.config.max_concurrent_jobs.get()) as executor:
+                    # 提交所有任务
+                    future_to_pdf = {executor.submit(self.convert_single_pdf, pdf_file, i+1, len(pdf_files)): pdf_file 
+                                   for i, pdf_file in enumerate(pdf_files)}
+                    
+                    # 处理完成的任务
+                    for future in concurrent.futures.as_completed(future_to_pdf):
+                        pdf_file = future_to_pdf[future]
+                        try:
+                            result = future.result()
+                            if result:
+                                successful_conversions += 1
+                                self.logger.log_message(f"✓ {pdf_file.name} 转换成功")
+                            else:
+                                failed_conversions += 1
+                                self.logger.log_message(f"✗ {pdf_file.name} 转换失败")
+                        except Exception as e:
+                            failed_conversions += 1
+                            self.logger.log_message(f"✗ {pdf_file.name} 转换异常: {str(e)}")
+                
+                # 记录批处理完成信息
+                self.logger.log_message(f"批处理转换完成!")
+                self.logger.log_message(f"成功: {successful_conversions} 个文件")
+                self.logger.log_message(f"失败: {failed_conversions} 个文件")
+                self.logger.log_message(f"输出位置: {Path(self.config.output_dir.get()).absolute()}")
+                
+                # 显示完成消息
+                self.ui_builder.root.after(0, lambda: messagebox.showinfo("批处理完成",
+                    f"批处理转换完成!\n\n"
+                    f"总文件数: {len(pdf_files)}\n"
+                    f"成功转换: {successful_conversions} 个\n"
+                    f"转换失败: {failed_conversions} 个\n"
+                    f"输出位置: {Path(self.config.output_dir.get()).absolute()}"))
+                    
+            finally:
+                # 恢复标准输出
+                import sys
+                sys.stdout = original_stdout
+                
+        except Exception as e:
+            # 记录错误信息
+            self.logger.log_error(e)
+            # 使用默认参数捕获e的当前值，避免闭包问题
+            self.ui_builder.root.after(0, lambda e=e: messagebox.showerror("批处理错误", f"批处理过程中发生错误:\n{str(e)}"))
+        
+        finally:
+            # 恢复UI状态
+            self.ui_builder.root.after(0, self.ui_builder.stop_progress)
+    
+    def convert_single_pdf(self, pdf_file, current_index, total_count):
+        """转换单个PDF文件（用于批处理）"""
+        try:
+            self.logger.log_message(f"[{current_index}/{total_count}] 开始处理: {pdf_file.name}")
+            
+            # 临时设置当前PDF路径用于解析元数据
+            original_pdf_path = self.config.pdf_path.get()
+            self.config.pdf_path.set(str(pdf_file))
+            self.config.parse_pdf_path(str(pdf_file))
+            
+            try:
+                # 提取图像
+                images = extract_images_from_pdf(str(pdf_file))
+                
+                if not images:
+                    self.logger.log_message(f"警告: 没有从 {pdf_file.name} 中提取到图像")
+                    return False
+                
+                # 记录临时目录路径用于后续清理
+                temp_dir = images[0].parent if images else None
+                
+                # 生成IIIF，使用用户配置的参数
+                manifest_info = generate_iiif(
+                    images=images,
+                    pdf=str(pdf_file),
+                    collection_label=self.config.collection_label.get(),
+                    issue_number=self.config.issue_number.get(),
+                    metadata=self.config.metadata,
+                    manifest_label=self.config.manifest_label.get(),
+                    manifest_summary=self.config.manifest_summary.get(),
+                    base_uri=self.config.base_uri.get(),
+                    base_image_uri=self.config.base_image_uri.get(),
+                    output_path=self.config.output_dir.get(),
+                    tile_size=self.config.tile_size.get()
+                )
+                
+                # 更新报纸集合
+                collection_slug = to_pinyin(self.config.collection_label.get())
+                collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
+                update_newspaper_collection(
+                    collection_path=collection_path,
+                    collection_label=self.config.collection_label.get(),
+                    manifest_info=manifest_info,
+                    base_uri=self.config.base_uri.get()
+                )
+                
+                # 清理临时目录
+                if temp_dir and temp_dir.exists():
+                    try:
+                        import shutil
+                        shutil.rmtree(temp_dir)
+                    except Exception as cleanup_error:
+                        self.logger.log_message(f"清理临时目录失败: {cleanup_error}")
+                
+                return True
+                
+            finally:
+                # 恢复原始PDF路径
+                self.config.pdf_path.set(original_pdf_path)
+                
+        except Exception as e:
+            self.logger.log_message(f"转换 {pdf_file.name} 时发生错误: {str(e)}")
+            return False

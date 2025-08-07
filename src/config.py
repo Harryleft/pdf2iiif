@@ -79,6 +79,11 @@ class AppConfig:
         self.api_version = tk.StringVar(value=Constants.DEFAULT_API_VERSION)
         self.generate_thumbnails = tk.BooleanVar(value=True)
         
+        # 批处理相关配置
+        self.is_batch_mode = tk.BooleanVar(value=False)  # 是否为批处理模式
+        self.batch_folder_path = tk.StringVar()  # 批处理文件夹路径
+        self.max_concurrent_jobs = tk.IntVar(value=2)  # 最大并发任务数
+        
         # 添加默认元数据
         self.add_default_metadata()
 
@@ -96,6 +101,11 @@ class AppConfig:
         self.tile_size.set(Constants.DEFAULT_TILE_SIZE)
         self.api_version.set(Constants.DEFAULT_API_VERSION)
         self.generate_thumbnails.set(True)
+        
+        # 重置批处理配置
+        self.is_batch_mode.set(False)
+        self.batch_folder_path.set("")
+        self.max_concurrent_jobs.set(2)
         
         # 添加默认元数据
         self.add_default_metadata()

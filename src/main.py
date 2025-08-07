@@ -372,7 +372,9 @@ def main():
         pdf=pdf_file,
         collection_label=collection_label,
         issue_number=issue_number,
-        metadata=[]
+        metadata=[],
+        base_uri=Constants.get_base_uri(),
+        base_image_uri=Constants.get_base_image_uri()
     )
 
     print("完成!")

@@ -146,81 +146,127 @@
     <script src="https://unpkg.com/mirador@3.3.0/dist/mirador.min.js"></script>
     
     <script>
-        // Mirador配置
-        const miradorConfig = {
-            id: 'mirador-viewer',
+        // 环境配置
+        function getBaseUrl() {
+            // 检查是否为本地开发环境
+            const isLocalhost = window.location.hostname === 'localhost' || 
+                               window.location.hostname === '127.0.0.1' ||
+                               window.location.hostname === '';
             
-            // 基础配置
-            workspace: {
-                showZoomControls: true,
-                type: 'mosaic'
-            },
-            
-            // 窗口配置
-            window: {
-                allowClose: true,
-                allowMaximize: true,
-                defaultSideBarPanel: 'info',
-                defaultView: 'single',
-                sideBarOpenByDefault: true
-            },
-            
-            // 缩略图配置
-            thumbnailNavigation: {
-                defaultPosition: 'far-bottom',
-                height: 130,
-                width: 100
-            },
-            
-            // 工作区控制面板
-            workspaceControlPanel: {
-                enabled: true
-            },
-            
-            // 目录配置
-            catalog: [
-                {
-                    manifestId: 'https://harryleft.github.io/shenghuozhoukan/第01卷第001期/773bb57b-63e7-51ea-ab47-f938874ad652/manifest.json',
-                    provider: '生活周刊 - 第01卷第001期'
-                },
-                {
-                    manifestId: 'https://harryleft.github.io/shenghuozhoukan/第01卷第002期/04a37c10-0ed5-550c-9a71-a588029df964/manifest.json',
-                    provider: '生活周刊 - 第01卷第002期'
-                },
-                {
-                    manifestId: 'https://harryleft.github.io/shenghuozhoukan/第01卷第003期/ee7c55f9-ba27-5ada-9623-964fd383ce75/manifest.json',
-                    provider: '生活周刊 - 第01卷第003期'
-                },
-                {
-                    manifestId: 'https://harryleft.github.io/shenghuozhoukan/第01卷第004期/56b974bf-a6cf-56cc-bd7e-12a0a376b0fd/manifest.json',
-                    provider: '生活周刊 - 第01卷第004期'
-                },
-                {
-                    manifestId: 'https://harryleft.github.io/shenghuozhoukan/第01卷第005期/68119fed-88af-5417-9d6c-8c4ac8cd55a2/manifest.json',
-                    provider: '生活周刊 - 第01卷第005期'
+            if (isLocalhost) {
+                return `http://localhost:${window.location.port || 8000}`;
+            } else {
+                return 'https://harryleft.github.io';
+            }
+        }
+        
+        // 动态获取collection数据并生成catalog
+        async function loadCatalogFromCollection() {
+            try {
+                const baseUrl = getBaseUrl();
+                const collectionUrl = `${baseUrl}/iiif/shenghuozhoukan/collection.json`;
+                
+                console.log('正在加载collection:', collectionUrl);
+                const response = await fetch(collectionUrl);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
                 }
-            ],
+                
+                const collection = await response.json();
+                
+                // 将collection的items转换为Mirador catalog格式
+                const catalog = collection.items.map(item => ({
+                    manifestId: item.id,
+                    provider: item.label['zh-CN'] ? item.label['zh-CN'][0] : item.label
+                }));
+                
+                console.log('成功加载catalog:', catalog);
+                return catalog;
+                
+            } catch (error) {
+                console.error('加载collection失败:', error);
+                // 返回空数组，避免Mirador初始化失败
+                return [];
+            }
+        }
+        
+        // Mirador基础配置（不包含catalog）
+        function createMiradorConfig(catalog) {
+            const config = {
+                id: 'mirador-viewer',
+                
+                // 基础配置
+                workspace: {
+                    showZoomControls: true,
+                    type: 'mosaic'
+                },
+                
+                // 窗口配置
+                window: {
+                    allowClose: true,
+                    allowMaximize: true,
+                    defaultSideBarPanel: 'info',
+                    defaultView: 'single',
+                    sideBarOpenByDefault: true
+                },
+                
+                // 缩略图配置
+                thumbnailNavigation: {
+                    defaultPosition: 'far-bottom',
+                    height: 130,
+                    width: 100
+                },
+                
+                // 工作区控制面板
+                workspaceControlPanel: {
+                    enabled: true
+                },
+                
+                // 动态加载的目录配置
+                catalog: catalog
+            };
             
-            // 默认打开的窗口
-            windows: [
-                {
-                    loadedManifest: 'https://harryleft.github.io/shenghuozhoukan/第01卷第001期/773bb57b-63e7-51ea-ab47-f938874ad652/manifest.json',
+            // 如果有catalog数据，设置默认打开的窗口
+            if (catalog.length > 0) {
+                config.windows = [{
+                    loadedManifest: catalog[0].manifestId,
                     canvasIndex: 0
-                }
-            ]
-        };
+                }];
+            }
+            
+            return config;
+        }
         
         // 初始化Mirador
         let miradorInstance;
         
-        function initializeMirador() {
+        async function initializeMirador() {
             try {
+                // 显示加载状态
+                document.getElementById('mirador-viewer').innerHTML = 
+                    '<div class="loading">正在加载期刊目录...</div>';
+                
+                // 动态加载catalog
+                const catalog = await loadCatalogFromCollection();
+                
+                if (catalog.length === 0) {
+                    document.getElementById('mirador-viewer').innerHTML = 
+                        '<div class="error">未找到期刊数据。请检查collection.json文件是否存在。</div>';
+                    return;
+                }
+                
+                // 创建Mirador配置
+                const miradorConfig = createMiradorConfig(catalog);
+                
+                // 初始化Mirador
                 miradorInstance = Mirador.viewer(miradorConfig);
-                console.log('Mirador初始化成功');
+                console.log('Mirador初始化成功，加载了', catalog.length, '个期刊');
+                
             } catch (error) {
                 console.error('Mirador初始化失败:', error);
                 document.getElementById('mirador-viewer').innerHTML = 
-                    '<div class="error">加载失败：无法初始化Mirador查看器。请检查网络连接或刷新页面重试。</div>';
+                    `<div class="error">加载失败：${error.message}。请检查网络连接或刷新页面重试。</div>`;
             }
         }
         

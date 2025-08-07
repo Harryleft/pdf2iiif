@@ -270,8 +270,9 @@ class Converter:
             
             # 生成预期的manifest.json路径
             collection_slug = to_pinyin(file_collection_label)
+            issue_slug = to_pinyin(file_issue_number)  # 将期号也转换为拼音
             output_dir = Path(self.config.output_dir.get())
-            manifest_path = output_dir / "iiif" / collection_slug / file_issue_number / "manifest.json"
+            manifest_path = output_dir / "iiif" / collection_slug / issue_slug / "manifest.json"
             
             # 检查manifest.json文件是否存在
             return manifest_path.exists()

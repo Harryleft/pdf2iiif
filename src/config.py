@@ -20,8 +20,29 @@ class Constants:
     DEFAULT_TILE_SIZE = 512
     DEFAULT_API_VERSION = "3"
     DEFAULT_OUTPUT_DIR = "output"
-    DEFAULT_BASE_URI = "https://harryleft.github.io"
-    DEFAULT_BASE_IMAGE_URI = "https://harryleft.github.io/images"
+    
+    # 环境相关配置 - 通过环境变量区分开发和部署环境
+    @staticmethod
+    def get_base_uri():
+        """根据环境变量获取基础URI"""
+        env = os.getenv('IIIF_ENV', 'development')  # 默认为生产环境
+        if env.lower() == 'development':
+            return "http://localhost:8000/iiif"
+        else:
+            return "https://harryleft.github.io/iiif"
+    
+    @staticmethod
+    def get_base_image_uri():
+        """根据环境变量获取图像基础URI"""
+        env = os.getenv('IIIF_ENV', 'development')  # 默认为生产环境
+        if env.lower() == 'development':
+            return "http://localhost:8000/iiif"
+        else:
+            return "https://harryleft.github.io/iiif"
+    
+    # 保持向后兼容的默认值
+    DEFAULT_BASE_URI = get_base_uri.__func__()
+    DEFAULT_BASE_IMAGE_URI = get_base_image_uri.__func__()
     DEFAULT_MANIFEST_LABEL = "PDF转换的IIIF清单"
     DEFAULT_MANIFEST_SUMMARY = "由PDF生成的IIIF清单"
     
@@ -68,8 +89,8 @@ class AppConfig:
         # 初始化变量
         self.pdf_path = tk.StringVar()
         self.output_dir = tk.StringVar(value=Constants.DEFAULT_OUTPUT_DIR)
-        self.base_uri = tk.StringVar(value=Constants.DEFAULT_BASE_URI)
-        self.base_image_uri = tk.StringVar(value=Constants.DEFAULT_BASE_IMAGE_URI)
+        self.base_uri = tk.StringVar(value=Constants.get_base_uri())
+        self.base_image_uri = tk.StringVar(value=Constants.get_base_image_uri())
         self.manifest_label = tk.StringVar(value=Constants.DEFAULT_MANIFEST_LABEL)
         self.manifest_summary = tk.StringVar(value=Constants.DEFAULT_MANIFEST_SUMMARY)
         self.collection_label = tk.StringVar()
@@ -91,8 +112,8 @@ class AppConfig:
         """重置设置到默认值"""
         self.pdf_path.set("")
         self.output_dir.set(Constants.DEFAULT_OUTPUT_DIR)
-        self.base_uri.set(Constants.DEFAULT_BASE_URI)
-        self.base_image_uri.set(Constants.DEFAULT_BASE_IMAGE_URI)
+        self.base_uri.set(Constants.get_base_uri())
+        self.base_image_uri.set(Constants.get_base_image_uri())
         self.manifest_label.set(Constants.DEFAULT_MANIFEST_LABEL)
         self.manifest_summary.set(Constants.DEFAULT_MANIFEST_SUMMARY)
         self.collection_label.set("")

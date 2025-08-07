@@ -98,20 +98,28 @@ def generate_iiif(
     # 为 iiif-prezi3 设置默认语言
     config.configs['helpers.auto_fields.AutoLang'].auto_lang = "en"
 
-    # 设置输出路径
+    # --- 1. 路径和URI配置 ---
+    # 将报刊名称和期号转换为路径和URI安全的形式
+    collection_slug = to_pinyin(collection_label)
+
+    # 设置输出目录
     output_dir = Path(output_path)
-    image_dir = output_dir / "images"
-    manifest_dir = output_dir / "iiif"
+    # 图片将保存到特定于期刊和期号的目录中
+    image_dir = output_dir / "iiif" / collection_slug / issue_number / "images"
+    # Manifest将保存到特定于期刊和期号的目录中
+    manifest_dir = output_dir / "iiif" / collection_slug / issue_number
     image_dir.mkdir(parents=True, exist_ok=True)
-    manifest_dir.mkdir(parents=True, exist_ok=True)
+
+    # 更新基础URI以包含报刊和期号，确保唯一性
+    base_image_uri = f"{base_image_uri}/{collection_slug}/{issue_number}/images"
 
     # --- 2. 配置 IIIFStatic 瓦片生成器 ---
     # 这是处理图像的部分
     try:
         # 我们明确指定 api_version 为 "3.0"
         tile_generator = IIIFStatic(
-            dst=str(image_dir),
-            prefix=base_image_uri,
+            dst=str(image_dir), # 图片保存的物理路径
+            prefix=base_image_uri, # 图片服务的URI前缀
             tilesize=tile_size,
             api_version="3.0"
         )
@@ -129,8 +137,6 @@ def generate_iiif(
         hasher.update(buf)
     manifest_uuid = uuid.uuid5(uuid.NAMESPACE_URL, hasher.hexdigest())
     
-    # 使用拼音和期号构造路径
-    collection_slug = to_pinyin(collection_label)
     manifest_id = f"{base_uri}/{collection_slug}/{issue_number}/{manifest_uuid}/manifest.json"
 
     manifest = Manifest(id=manifest_id, label=manifest_label, summary=manifest_summary)
@@ -192,7 +198,8 @@ def generate_iiif(
         )
 
     # --- 5. 保存 Manifest 文件 ---
-    manifest_dir_path = manifest_dir / collection_slug / issue_number / str(manifest_uuid)
+    # Manifest的保存路径现在由manifest_dir和UUID共同决定
+    manifest_dir_path = manifest_dir / str(manifest_uuid)
     manifest_dir_path.mkdir(parents=True, exist_ok=True)
     manifest_file = manifest_dir_path / "manifest.json"
 

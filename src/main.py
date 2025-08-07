@@ -236,8 +236,10 @@ def update_newspaper_collection(output_dir, base_uri, collection_label, issue_nu
         collection = Collection(id=collection_id, label=collection_label)
 
     # 检查Manifest是否已存在
-    if not any(item.id == manifest_id for item in collection.items):
-        collection.add_item_by_id(manifest_id, label=manifest_label, type="Manifest")
+    if not any(hasattr(item, 'id') and item.id == manifest_id for item in collection.items):
+        # 创建一个Manifest的引用并添加到集合中
+        manifest_ref = Manifest(id=manifest_id, label=manifest_label)
+        collection.add_item(manifest_ref)
 
     with open(collection_file, 'w', encoding='utf-8') as f:
         f.write(collection.json(indent=2))
@@ -258,8 +260,10 @@ def update_top_level_collection(output_dir, base_uri, newspaper_label):
     newspaper_collection_id = f"{base_uri}/{newspaper_slug}/collection.json"
 
     # 检查子集合是否已存在
-    if not any(item.id == newspaper_collection_id for item in top_collection.items):
-        top_collection.add_item_by_id(newspaper_collection_id, label=newspaper_label, type="Collection")
+    if not any(hasattr(item, 'id') and item.id == newspaper_collection_id for item in top_collection.items):
+        # 创建一个子集合的引用并添加到顶级集合中
+        sub_collection_ref = Collection(id=newspaper_collection_id, label=newspaper_label)
+        top_collection.add_item(sub_collection_ref)
 
     with open(top_level_collection_file, 'w', encoding='utf-8') as f:
         f.write(top_collection.json(indent=2))

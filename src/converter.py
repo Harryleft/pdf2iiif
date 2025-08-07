@@ -245,60 +245,65 @@ class Converter:
         try:
             self.logger.log_message(f"[{current_index}/{total_count}] 开始处理: {pdf_file.name}")
             
-            # 临时设置当前PDF路径用于解析元数据
-            original_pdf_path = self.config.pdf_path.get()
-            self.config.pdf_path.set(str(pdf_file))
-            self.config.parse_pdf_path(str(pdf_file))
+            # 为当前PDF文件创建独立的配置参数
+            pdf_path = Path(pdf_file)
             
-            try:
-                # 提取图像
-                images = extract_images_from_pdf(str(pdf_file))
-                
-                if not images:
-                    self.logger.log_message(f"警告: 没有从 {pdf_file.name} 中提取到图像")
-                    return False
-                
-                # 记录临时目录路径用于后续清理
-                temp_dir = images[0].parent if images else None
-                
-                # 生成IIIF，使用用户配置的参数
-                manifest_info = generate_iiif(
-                    images=images,
-                    pdf=str(pdf_file),
-                    collection_label=self.config.collection_label.get(),
-                    issue_number=self.config.issue_number.get(),
-                    metadata=self.config.metadata,
-                    manifest_label=self.config.manifest_label.get(),
-                    manifest_summary=self.config.manifest_summary.get(),
-                    base_uri=self.config.base_uri.get(),
-                    base_image_uri=self.config.base_image_uri.get(),
-                    output_path=self.config.output_dir.get(),
-                    tile_size=self.config.tile_size.get()
-                )
-                
-                # 更新报纸集合
-                collection_slug = to_pinyin(self.config.collection_label.get())
-                collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
-                update_newspaper_collection(
-                    collection_path=collection_path,
-                    collection_label=self.config.collection_label.get(),
-                    manifest_info=manifest_info,
-                    base_uri=self.config.base_uri.get()
-                )
-                
-                # 清理临时目录
-                if temp_dir and temp_dir.exists():
-                    try:
-                        import shutil
-                        shutil.rmtree(temp_dir)
-                    except Exception as cleanup_error:
-                        self.logger.log_message(f"清理临时目录失败: {cleanup_error}")
-                
-                return True
-                
-            finally:
-                # 恢复原始PDF路径
-                self.config.pdf_path.set(original_pdf_path)
+            # 从PDF文件名和路径解析独立的元数据
+            file_issue_number = pdf_path.stem  # 文件名作为期次号
+            file_collection_label = pdf_path.parent.name  # 父目录作为报刊名称
+            file_manifest_label = f"{file_collection_label} - {file_issue_number}"  # 动态生成标签
+            file_manifest_summary = f"{file_collection_label} - {file_issue_number}"  # 动态生成摘要
+            
+            # 创建当前文件的独立元数据（基于用户配置但添加文件特定信息）
+            file_metadata = list(self.config.metadata)  # 复制用户设置的元数据
+            # 添加文件特定的元数据
+            if not any(item[0] == '来源文件' for item in file_metadata):
+                file_metadata.append(('来源文件', pdf_file.name))
+            
+            # 提取图像
+            images = extract_images_from_pdf(str(pdf_file))
+            
+            if not images:
+                self.logger.log_message(f"警告: 没有从 {pdf_file.name} 中提取到图像")
+                return False
+            
+            # 记录临时目录路径用于后续清理
+            temp_dir = images[0].parent if images else None
+            
+            # 生成IIIF，使用文件特定的参数
+            manifest_info = generate_iiif(
+                images=images,
+                pdf=str(pdf_file),
+                collection_label=file_collection_label,  # 使用文件特定的报刊名称
+                issue_number=file_issue_number,  # 使用文件特定的期次号
+                metadata=file_metadata,  # 使用文件特定的元数据
+                manifest_label=file_manifest_label,  # 使用文件特定的标签
+                manifest_summary=file_manifest_summary,  # 使用文件特定的摘要
+                base_uri=self.config.base_uri.get(),
+                base_image_uri=self.config.base_image_uri.get(),
+                output_path=self.config.output_dir.get(),
+                tile_size=self.config.tile_size.get()
+            )
+            
+            # 更新报纸集合
+            collection_slug = to_pinyin(file_collection_label)
+            collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
+            update_newspaper_collection(
+                collection_path=collection_path,
+                collection_label=file_collection_label,
+                manifest_info=manifest_info,
+                base_uri=self.config.base_uri.get()
+            )
+            
+            # 清理临时目录
+            if temp_dir and temp_dir.exists():
+                try:
+                    import shutil
+                    shutil.rmtree(temp_dir)
+                except Exception as cleanup_error:
+                    self.logger.log_message(f"清理临时目录失败: {cleanup_error}")
+            
+            return True
                 
         except Exception as e:
             self.logger.log_message(f"转换 {pdf_file.name} 时发生错误: {str(e)}")

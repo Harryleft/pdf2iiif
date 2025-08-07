@@ -295,7 +295,14 @@ def update_newspaper_collection(collection_path, collection_label, manifest_info
         print(f"DEBUG: manifest_info['label'] type = {type(manifest_info['label'])}")
         
         try:
-            manifest_ref = Manifest(id=manifest_info["id"], label=manifest_info["label"])
+            # 确保label格式符合IIIF v3规范
+            label_value = manifest_info["label"]
+            if isinstance(label_value, str):
+                label_dict = {"en": [label_value]}
+            else:
+                label_dict = label_value
+            
+            manifest_ref = Manifest(id=manifest_info["id"], label=label_dict)
             print(f"DEBUG: Created manifest_ref = {manifest_ref}")
             print(f"DEBUG: manifest_ref.id = {manifest_ref.id}")
             print(f"DEBUG: manifest_ref.label = {manifest_ref.label}")

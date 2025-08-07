@@ -75,6 +75,9 @@ class Converter:
                 generate_iiif(
                     images=images,
                     pdf=self.config.pdf_path.get(),
+                    collection_label=self.config.collection_label.get(),
+                    issue_number=self.config.issue_number.get(),
+                    metadata=self.config.metadata,
                     manifest_label=self.config.manifest_label.get(),
                     manifest_summary=self.config.manifest_summary.get(),
                     base_uri=self.config.base_uri.get(),

@@ -4,9 +4,15 @@ import fitz
 # from pathlib import Path
 # from iiif_prezi3 import Manifest, config, KeyValueString
 
+import sys
+import fitz
+import json
+import uuid
+import hashlib
 from pathlib import Path
+from pypinyin import pinyin, Style
 from iiif import IIIFStatic
-from iiif_prezi3 import Manifest, config, KeyValueString
+from iiif_prezi3 import Manifest, Collection, config, KeyValueString
 from config import Constants
 
 
@@ -58,12 +64,16 @@ def extract_images_from_pdf(pdf_path):
 
 def generate_iiif(
         images, pdf,
+        collection_label,
+        issue_number,
+        metadata,
         manifest_label=Constants.DEFAULT_MANIFEST_LABEL,
         manifest_summary=Constants.DEFAULT_MANIFEST_SUMMARY,
         base_uri=Constants.DEFAULT_BASE_URI,
         base_image_uri=Constants.DEFAULT_BASE_IMAGE_URI,
         output_path=None,
-        tile_size=Constants.DEFAULT_TILE_SIZE):
+        tile_size=Constants.DEFAULT_TILE_SIZE
+):
     # 如果未指定输出路径，则使用全局变量中的路径
     if output_path is None:
         output_path = str(manifest_path.parent)
@@ -111,10 +121,25 @@ def generate_iiif(
 
     # --- 3. 创建 IIIF Presentation 3 Manifest ---
     # 这是处理元数据和结构的部分
-    manifest_id = f"{base_uri}/manifest.json"
-    manifest = Manifest(id=manifest_id, label=manifest_label,
-                        summary=manifest_summary)
+    # --- 3. 创建 IIIF Presentation 3 Manifest ---
+    # 根据PDF内容生成稳定的UUID作为Manifest ID
+    hasher = hashlib.sha256()
+    with open(pdf, 'rb') as f:
+        buf = f.read()
+        hasher.update(buf)
+    manifest_uuid = uuid.uuid5(uuid.NAMESPACE_URL, hasher.hexdigest())
+    
+    # 使用拼音和期号构造路径
+    collection_slug = to_pinyin(collection_label)
+    manifest_id = f"{base_uri}/{collection_slug}/{issue_number}/{manifest_uuid}/manifest.json"
+
+    manifest = Manifest(id=manifest_id, label=manifest_label, summary=manifest_summary)
     manifest.add_metadata(label="Generated from", value=str(Path(pdf).name))
+
+    # 添加用户自定义元数据
+    if metadata:
+        for item in metadata:
+            manifest.add_metadata(label=item['label'], value=item['value'])
 
     # --- 4. 遍历图像，生成瓦片并添加到 Manifest ---
     for idx, image_path in enumerate(images):
@@ -164,13 +189,20 @@ def generate_iiif(
         )
 
     # --- 5. 保存 Manifest 文件 ---
-    manifest_file = manifest_dir / "manifest.json"
+    manifest_dir_path = manifest_dir / collection_slug / issue_number / str(manifest_uuid)
+    manifest_dir_path.mkdir(parents=True, exist_ok=True)
+    manifest_file = manifest_dir_path / "manifest.json"
+
     with open(manifest_file, "w", encoding="utf-8") as f:
         f.write(manifest.json(indent=2))
 
     print(f"\n任务完成！")
     print(f"  - 图像瓦片已生成在: {image_dir}")
     print(f"  - Manifest 已保存至: {manifest_file}")
+
+    # --- 6. 更新集合 ---
+    update_newspaper_collection(output_dir, base_uri, collection_label, issue_number, manifest_id, manifest_label)
+    update_top_level_collection(output_dir, base_uri, collection_label)
 
 
 def update_output_paths(output_dir):
@@ -182,20 +214,72 @@ def update_output_paths(output_dir):
     manifest_path = output_base / "iiif"
 
 
+def to_pinyin(text):
+    """将文本转换为拼音字符串，用作URL slug"""
+    return ''.join(item[0] for item in pinyin(text, style=Style.NORMAL))
+
+def update_newspaper_collection(output_dir, base_uri, collection_label, issue_number, manifest_id, manifest_label):
+    """创建或更新单个报刊的子集合"""
+    collection_slug = to_pinyin(collection_label)
+    collection_path = Path(output_dir) / "iiif" / collection_slug
+    collection_path.mkdir(parents=True, exist_ok=True)
+    collection_file = collection_path / "collection.json"
+    collection_id = f"{base_uri}/{collection_slug}/collection.json"
+
+    if collection_file.exists():
+        with open(collection_file, 'r', encoding='utf-8') as f:
+            collection = Collection.parse_raw(f.read())
+    else:
+        collection = Collection(id=collection_id, label=collection_label)
+
+    # 检查Manifest是否已存在
+    if not any(item.id == manifest_id for item in collection.items):
+        collection.add_item_by_id(manifest_id, label=manifest_label, type="Manifest")
+
+    with open(collection_file, 'w', encoding='utf-8') as f:
+        f.write(collection.json(indent=2))
+    print(f"已更新报刊子集合: {collection_file}")
+
+def update_top_level_collection(output_dir, base_uri, newspaper_label):
+    """创建或更新顶级集合，指向各个报刊的子集合"""
+    top_level_collection_file = Path(output_dir) / "iiif" / "collection.json"
+    top_level_collection_id = f"{base_uri}/collection.json"
+
+    if top_level_collection_file.exists():
+        with open(top_level_collection_file, 'r', encoding='utf-8') as f:
+            top_collection = Collection.parse_raw(f.read())
+    else:
+        top_collection = Collection(id=top_level_collection_id, label="所有报刊的集合")
+
+    newspaper_slug = to_pinyin(newspaper_label)
+    newspaper_collection_id = f"{base_uri}/{newspaper_slug}/collection.json"
+
+    # 检查子集合是否已存在
+    if not any(item.id == newspaper_collection_id for item in top_collection.items):
+        top_collection.add_item_by_id(newspaper_collection_id, label=newspaper_label, type="Collection")
+
+    with open(top_level_collection_file, 'w', encoding='utf-8') as f:
+        f.write(top_collection.json(indent=2))
+    print(f"已更新顶级集合: {top_level_collection_file}")
+
 def main():
     """主函数，支持命令行参数"""
-    if len(sys.argv) != 2:
-        print("用法: python main.py <pdf文件路径>")
+    if len(sys.argv) < 2:
+        print("用法: python main.py <pdf文件路径> [报刊名称] [期次号]")
         print("或者直接运行 python gui.py 使用图形界面")
         sys.exit(1)
 
     pdf_file = sys.argv[1]
+    collection_label = sys.argv[2] if len(sys.argv) > 2 else "默认报刊"
+    issue_number = sys.argv[3] if len(sys.argv) > 3 else "001"
+
     if not Path(pdf_file).exists():
         print(f"错误: 文件 {pdf_file} 不存在")
         sys.exit(1)
 
     print("开始处理...")
-    ensure_dirs()
+    # 在 generate_iiif 中处理目录创建
+    # ensure_dirs()
 
     print("从PDF提取图像...")
     images = extract_images_from_pdf(pdf_file)

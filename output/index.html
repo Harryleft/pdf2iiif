@@ -6,7 +6,7 @@
     <title>生活周刊 - IIIF数字化期刊浏览</title>
     
     <!-- Universal Viewer CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/universalviewer@4.0.0/dist/uv.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/universalviewer@4.2.1/dist/uv.css">
     <style>
         body {
             margin: 0;
@@ -183,7 +183,7 @@
     </div>
     
     <!-- Universal Viewer JavaScript -->
-    <script src="https://cdn.jsdelivr.net/npm/universalviewer@4.0.0/dist/umd/UV.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/universalviewer@4.2.1/dist/umd/UV.js"></script>
     
     <script>
         // 环境配置
@@ -275,17 +275,24 @@
                 const uvContainer = document.getElementById('uv-viewer');
                 uvContainer.innerHTML = `<div class="loading">正在加载 ${title}...</div>`;
                 
+                // 清理之前的UV实例
+                if (uvInstance) {
+                    uvInstance = null;
+                }
+                
                 // 创建UV容器
                 uvContainer.innerHTML = '<div class="uv" id="uv"></div>';
                 
-                // UV配置
-                const data = {
+                // 使用URLAdaptor创建数据
+                const urlAdaptor = new UV.URLAdaptor();
+                const data = urlAdaptor.getInitialData({
                     manifest: manifestId,
                     embedded: true
-                };
+                });
                 
-                // 初始化UV
+                // 使用正确的UV初始化方法
                 uvInstance = UV.init('uv', data);
+                
                 console.log('成功加载期刊:', title, manifestId);
                 
             } catch (error) {
@@ -320,7 +327,7 @@
         // 页面加载完成后初始化
         document.addEventListener('DOMContentLoaded', function() {
             // 检查Universal Viewer是否加载成功
-            if (typeof UV !== 'undefined') {
+            if (typeof UV !== 'undefined' && UV.init) {
                 initializeApp();
             } else {
                 console.error('Universal Viewer库未能正确加载');

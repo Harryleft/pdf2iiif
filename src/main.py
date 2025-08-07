@@ -112,12 +112,13 @@ def generate_iiif(
     # --- 2. 配置 IIIFStatic 瓦片生成器 ---
     # 这是处理图像的部分
     try:
-        # 我们明确指定 api_version 为 "3.0"
         tile_generator = IIIFStatic(
             dst=str(image_dir), # 图片保存的物理路径
             prefix=base_image_uri, # 图片服务的URI前缀
             tilesize=tile_size,
-            api_version="3.0"
+            api_version="3.0",
+            extras=['/full/90,/0/default.jpg',
+                    '/full/200,/0/default.jpg']
         )
     except Exception as e:
         print(f"创建 IIIFStatic 时出错: {e}")
@@ -157,6 +158,8 @@ def generate_iiif(
                 manifest.add_metadata(label=item.get('label', ''), value=item.get('value', ''))
             elif isinstance(item, (list, tuple)) and len(item) == 2:
                 manifest.add_metadata(label=item[0], value=item[1])
+    
+
 
     # --- 4. 遍历图像，生成瓦片并添加到 Manifest ---
     for idx, image_path in enumerate(images):
@@ -204,6 +207,18 @@ def generate_iiif(
             type=Constants.IIIF_CONFIG["image_service_type"],
             profile=Constants.IIIF_CONFIG["image_service_level"]  # level0 是最基础、最通用的配置
         )
+        
+        # 为Canvas添加缩略图配置
+        canvas.thumbnail = [{
+            "id": f"{image_service_id}/full/80,100/0/default.jpg",
+            "type": "Image",
+            "format": "image/jpeg",
+            "service": [{
+                "id": image_service_id,
+                "type": Constants.IIIF_CONFIG["image_service_type"],
+                "profile": Constants.IIIF_CONFIG["image_service_level"]
+            }]
+        }]
 
     # --- 5. 保存 Manifest 文件 ---
     # Manifest的保存路径现在由manifest_dir和UUID共同决定

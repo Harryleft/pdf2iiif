@@ -139,7 +139,10 @@ def generate_iiif(
     # 添加用户自定义元数据
     if metadata:
         for item in metadata:
-            manifest.add_metadata(label=item['label'], value=item['value'])
+            if isinstance(item, dict):
+                manifest.add_metadata(label=item.get('label', ''), value=item.get('value', ''))
+            elif isinstance(item, (list, tuple)) and len(item) == 2:
+                manifest.add_metadata(label=item[0], value=item[1])
 
     # --- 4. 遍历图像，生成瓦片并添加到 Manifest ---
     for idx, image_path in enumerate(images):

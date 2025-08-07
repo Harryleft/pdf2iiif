@@ -61,6 +61,9 @@ class AppConfig:
         self.tile_size = tk.IntVar(value=Constants.DEFAULT_TILE_SIZE)
         self.api_version = tk.StringVar(value=Constants.DEFAULT_API_VERSION)
         self.generate_thumbnails = tk.BooleanVar(value=True)
+        
+        # 添加默认元数据
+        self.add_default_metadata()
 
     def reset_to_defaults(self):
         """重置设置到默认值"""
@@ -76,6 +79,9 @@ class AppConfig:
         self.tile_size.set(Constants.DEFAULT_TILE_SIZE)
         self.api_version.set(Constants.DEFAULT_API_VERSION)
         self.generate_thumbnails.set(True)
+        
+        # 添加默认元数据
+        self.add_default_metadata()
 
     def export_to_file(self, filename):
         """导出设置到文件"""

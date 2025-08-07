@@ -31,6 +31,10 @@ class Converter:
         if not self.validate_inputs():
             print("输入验证失败")
             return
+
+        # 从PDF路径解析元数据
+        self.config.parse_pdf_path(self.config.pdf_path.get())
+
         print("输入验证成功，准备开始转换")
 
         # 禁用转换按钮并启动进度条

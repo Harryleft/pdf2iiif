@@ -130,11 +130,29 @@ class AppConfig:
                     elif key == 'generate_thumbnails':
                         self.generate_thumbnails.set(value.lower() == 'true')
 
-    def update_manifest_label_from_pdf(self, pdf_filename):
-        """根据PDF文件名更新清单标签"""
-        if not self.manifest_label.get() or self.manifest_label.get() == "PDF转换的IIIF清单":
-            file_name = Path(pdf_filename).stem
-            self.manifest_label.set(f"{file_name} - IIIF清单")
+    def parse_pdf_path(self, pdf_path):
+        """从PDF路径中解析报刊名称和期次号"""
+        try:
+            path = Path(pdf_path)
+            self.issue_number.set(path.stem)  # 文件名作为期次号
+            self.collection_label.set(path.parent.name)  # 父目录作为报刊名称
+            self.update_manifest_label_from_pdf()
+            self.add_default_metadata()
+        except Exception as e:
+            print(f"解析PDF路径时出错: {e}")
+
+    def add_default_metadata(self):
+        """添加默认元数据"""
+        # 避免重复添加
+        if not any(item[0] == '来源' for item in self.metadata):
+            self.metadata.append(('来源', '韬奋纪念馆'))
+
+    def update_manifest_label_from_pdf(self):
+        """根据解析出的信息更新清单标签"""
+        collection = self.collection_label.get()
+        issue = self.issue_number.get()
+        if collection and issue:
+            self.manifest_label.set(f"{collection} - {issue}")
 
     def get_settings_preview(self):
         """获取设置预览文本"""

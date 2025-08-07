@@ -238,31 +238,63 @@ def update_newspaper_collection(collection_path, collection_label, manifest_info
     """更新报纸的顶层Collection，添加新的Manifest。"""
     collection_slug = to_pinyin(collection_label)
     collection_id = f"{base_uri}/{collection_slug}/collection.json"
+    
+    # 调试信息：打印输入参数
+    print(f"DEBUG: collection_path = {collection_path}")
+    print(f"DEBUG: collection_label = {collection_label}")
+    print(f"DEBUG: manifest_info = {manifest_info}")
+    print(f"DEBUG: manifest_info type = {type(manifest_info)}")
+    if isinstance(manifest_info, dict):
+        for key, value in manifest_info.items():
+            print(f"DEBUG: manifest_info['{key}'] = {value} (type: {type(value)})")
+    print(f"DEBUG: base_uri = {base_uri}")
 
     if collection_path.exists():
         with open(collection_path, "r", encoding="utf-8") as f:
             try:
                 collection_data = json.load(f)
+                print(f"DEBUG: Loaded collection_data = {collection_data}")
                 # 确保从JSON加载的数据是有效的Collection结构
                 if 'id' not in collection_data or 'type' not in collection_data or collection_data['type'] != 'Collection':
                     print(f"Warning: {collection_path} is not a valid Collection. Re-initializing.")
                     collection = Collection(id=collection_id, label=collection_label)
                 else:
                     collection = Collection(**collection_data)
+                    print(f"DEBUG: Created Collection from existing data")
             except json.JSONDecodeError:
                 print(f"Warning: Could not decode JSON from {collection_path}. Re-initializing.")
                 collection = Collection(id=collection_id, label=collection_label)
     else:
+        print(f"DEBUG: Creating new Collection")
         collection = Collection(id=collection_id, label=collection_label)
 
     # 检查Manifest是否已存在
+    print(f"DEBUG: collection.items = {collection.items}")
+    print(f"DEBUG: collection.items type = {type(collection.items)}")
+    
     manifest_exists = any(hasattr(item, 'id') and item.id == manifest_info["id"] for item in collection.items)
+    print(f"DEBUG: manifest_exists = {manifest_exists}")
 
     if not manifest_exists:
         # 创建一个Manifest引用对象并添加到Collection中
-        manifest_ref = Manifest(id=manifest_info["id"], label=manifest_info["label"])
-        collection.add_item(manifest_ref)
-        print(f"Added manifest {manifest_info['id']} to collection {collection.id}")
+        print(f"DEBUG: Creating Manifest reference with id={manifest_info['id']}, label={manifest_info['label']}")
+        print(f"DEBUG: manifest_info['id'] type = {type(manifest_info['id'])}")
+        print(f"DEBUG: manifest_info['label'] type = {type(manifest_info['label'])}")
+        
+        try:
+            manifest_ref = Manifest(id=manifest_info["id"], label=manifest_info["label"])
+            print(f"DEBUG: Created manifest_ref = {manifest_ref}")
+            print(f"DEBUG: manifest_ref.id = {manifest_ref.id}")
+            print(f"DEBUG: manifest_ref.label = {manifest_ref.label}")
+            
+            collection.add_item(manifest_ref)
+            print(f"Added manifest {manifest_info['id']} to collection {collection.id}")
+        except Exception as e:
+            print(f"ERROR: Failed to create or add manifest reference: {e}")
+            print(f"ERROR: Exception type: {type(e)}")
+            import traceback
+            traceback.print_exc()
+            raise
     else:
         print(f"Manifest {manifest_info['id']} already in collection {collection.id}")
 

@@ -96,17 +96,18 @@ def generate_iiif(
     # --- 1. 路径和URI配置 ---
     # 将报刊名称和期号转换为路径和URI安全的形式
     collection_slug = to_pinyin(collection_label)
+    issue_slug = to_pinyin(issue_number)
 
     # 设置输出目录
     output_dir = Path(output_path)
     # 图片将保存到特定于期刊和期号的目录中
-    image_dir = output_dir / "iiif" / collection_slug / issue_number / "images"
+    image_dir = output_dir / "iiif" / collection_slug / issue_slug / "images"
     # Manifest将保存到特定于期刊和期号的目录中
-    manifest_dir = output_dir / "iiif" / collection_slug / issue_number
+    manifest_dir = output_dir / "iiif" / collection_slug / issue_slug
     image_dir.mkdir(parents=True, exist_ok=True)
 
     # 更新基础URI以包含报刊和期号，确保唯一性
-    base_image_uri = f"{base_image_uri}/{collection_slug}/{issue_number}/images"
+    base_image_uri = f"{base_image_uri}/{collection_slug}/{issue_slug}/images"
 
     # --- 2. 配置 IIIFStatic 瓦片生成器 ---
     # 这是处理图像的部分
@@ -132,7 +133,7 @@ def generate_iiif(
         hasher.update(buf)
     manifest_uuid = uuid.uuid5(uuid.NAMESPACE_URL, hasher.hexdigest())
     
-    manifest_id = f"{base_uri}/{collection_slug}/{issue_number}/{manifest_uuid}/manifest.json"
+    manifest_id = f"{base_uri}/{collection_slug}/{issue_slug}/{manifest_uuid}/manifest.json"
 
     # 确保label格式符合IIIF v3规范：应该是字典格式
     if isinstance(manifest_label, str):

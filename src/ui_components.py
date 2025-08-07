@@ -12,6 +12,7 @@ class UIBuilder:
         self.log_manager = log_manager
         self.convert_button = None
         self.progress = None
+        self.on_convert_click = None  # 转换按钮点击回调函数
 
     def setup_main_window(self):
         """设置主窗口"""
@@ -275,7 +276,7 @@ class UIBuilder:
         """创建按钮区域"""
         button_frame = ttk.Frame(parent)
 
-        self.convert_button = ttk.Button(button_frame, text="开始转换", command=self.on_convert_click)
+        self.convert_button = ttk.Button(button_frame, text="开始转换", command=self._handle_convert_click)
         self.convert_button.pack(side=tk.LEFT, padx=5)
 
         ttk.Button(button_frame, text="打开输出文件夹", command=self.open_output_folder).pack(side=tk.LEFT, padx=5)
@@ -372,11 +373,13 @@ class UIBuilder:
         if not self.config.open_output_folder():
             messagebox.showwarning("警告", "输出文件夹不存在")
 
-    def on_convert_click(self):
-        """转换按钮点击事件，由外部处理器实现"""
-        # 这个方法将在应用程序中被覆盖
-        print("转换按钮被点击，但没有绑定处理函数")
-        pass
+    def _handle_convert_click(self):
+        """内部转换按钮点击处理"""
+        if self.on_convert_click:
+            self.on_convert_click()
+        else:
+            print("转换按钮被点击，但没有绑定处理函数")
+            messagebox.showwarning("警告", "转换功能尚未初始化")
 
     def start_progress(self):
         """启动进度条"""

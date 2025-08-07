@@ -367,7 +367,13 @@ def main():
         sys.exit(1)
 
     print("生成IIIF清单...")
-    generate_iiif(images, pdf_file)
+    generate_iiif(
+        images=images,
+        pdf=pdf_file,
+        collection_label=collection_label,
+        issue_number=issue_number,
+        metadata=[]
+    )
 
     print("完成!")
     print(f"输出文件位于: {Path('output').absolute()}")

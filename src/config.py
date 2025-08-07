@@ -3,30 +3,72 @@ from pathlib import Path
 import os
 
 
+class Constants:
+    """存储应用程序中使用的常量"""
+    # UI相关常量
+    WINDOW_TITLE = "PDF转IIIF工具 v 0.1"
+    WINDOW_WIDTH = 900
+    WINDOW_HEIGHT = 700
+    MIN_WINDOW_WIDTH = 800
+    MIN_WINDOW_HEIGHT = 600
+    
+    # 日志相关常量
+    LOG_CHECK_INTERVAL = 100  # 毫秒
+    LOG_SEPARATOR = "=" * 50
+    
+    # 默认值
+    DEFAULT_TILE_SIZE = 512
+    DEFAULT_API_VERSION = "3"
+    DEFAULT_OUTPUT_DIR = "output"
+    DEFAULT_BASE_URI = "http://localhost:8000"
+    DEFAULT_BASE_IMAGE_URI = "http://localhost:8000/images"
+    DEFAULT_MANIFEST_LABEL = "PDF转换的IIIF清单"
+    DEFAULT_MANIFEST_SUMMARY = "由PDF生成的IIIF清单"
+    
+    # 图像处理相关
+    TILE_SIZE_OPTIONS = [256, 512, 1024]
+    API_VERSION_OPTIONS = ["2", "3"]
+    
+    # 关于信息
+    ABOUT_VERSION = "1.0"
+    ABOUT_TEXT = """PDF转IIIF工具 v{version}
+
+这是一个将PDF文件转换为IIIF格式的工具。
+
+功能:
+• 从PDF提取图像
+• 生成IIIF清单文件
+• 创建图像瓦片金字塔
+• 支持自定义配置
+
+开发者: GitHub Copilot
+"""
+
+
 class AppConfig:
     """应用程序配置类，负责管理所有配置项"""
     def __init__(self):
         # 初始化变量
         self.pdf_path = tk.StringVar()
-        self.output_dir = tk.StringVar(value="output")
-        self.base_uri = tk.StringVar(value="http://localhost:8000")
-        self.base_image_uri = tk.StringVar(value="http://localhost:8000/images")
-        self.manifest_label = tk.StringVar(value="PDF转换的IIIF清单")
-        self.manifest_summary = tk.StringVar(value="由PDF生成的IIIF清单")
-        self.tile_size = tk.IntVar(value=512)
-        self.api_version = tk.StringVar(value="3")
+        self.output_dir = tk.StringVar(value=Constants.DEFAULT_OUTPUT_DIR)
+        self.base_uri = tk.StringVar(value=Constants.DEFAULT_BASE_URI)
+        self.base_image_uri = tk.StringVar(value=Constants.DEFAULT_BASE_IMAGE_URI)
+        self.manifest_label = tk.StringVar(value=Constants.DEFAULT_MANIFEST_LABEL)
+        self.manifest_summary = tk.StringVar(value=Constants.DEFAULT_MANIFEST_SUMMARY)
+        self.tile_size = tk.IntVar(value=Constants.DEFAULT_TILE_SIZE)
+        self.api_version = tk.StringVar(value=Constants.DEFAULT_API_VERSION)
         self.generate_thumbnails = tk.BooleanVar(value=True)
 
     def reset_to_defaults(self):
         """重置设置到默认值"""
         self.pdf_path.set("")
-        self.output_dir.set("output")
-        self.base_uri.set("http://localhost:8000")
-        self.base_image_uri.set("http://localhost:8000/images")
-        self.manifest_label.set("PDF转换的IIIF清单")
-        self.manifest_summary.set("由PDF生成的IIIF清单")
-        self.tile_size.set(512)
-        self.api_version.set("3")
+        self.output_dir.set(Constants.DEFAULT_OUTPUT_DIR)
+        self.base_uri.set(Constants.DEFAULT_BASE_URI)
+        self.base_image_uri.set(Constants.DEFAULT_BASE_IMAGE_URI)
+        self.manifest_label.set(Constants.DEFAULT_MANIFEST_LABEL)
+        self.manifest_summary.set(Constants.DEFAULT_MANIFEST_SUMMARY)
+        self.tile_size.set(Constants.DEFAULT_TILE_SIZE)
+        self.api_version.set(Constants.DEFAULT_API_VERSION)
         self.generate_thumbnails.set(True)
 
     def export_to_file(self, filename):

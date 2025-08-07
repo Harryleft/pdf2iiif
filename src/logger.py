@@ -3,6 +3,7 @@ from tkinter import scrolledtext, ttk
 import queue
 import sys
 from pathlib import Path
+from config import Constants
 
 
 class LogManager:
@@ -54,7 +55,7 @@ class LogManager:
         except queue.Empty:
             pass
         finally:
-            self.root.after(100, self.check_queue)
+            self.root.after(Constants.LOG_CHECK_INTERVAL, self.check_queue)
 
     def clear_log(self):
         """清除日志"""
@@ -83,7 +84,7 @@ class ConversionLogger:
 
     def start_logging(self, config):
         """开始记录转换过程日志"""
-        self.log_manager.log_message("=" * 50)
+        self.log_manager.log_message(Constants.LOG_SEPARATOR)
         self.log_manager.log_message("开始PDF转IIIF转换...")
         self.log_manager.log_message(f"PDF文件: {config.pdf_path.get()}")
         self.log_manager.log_message(f"输出目录: {config.output_dir.get()}")
@@ -106,10 +107,10 @@ class ConversionLogger:
         """记录完成信息"""
         self.log_manager.log_message("转换完成!")
         self.log_manager.log_message(f"输出文件位于: {Path(output_dir).absolute()}")
-        self.log_manager.log_message("=" * 50)
+        self.log_manager.log_message(Constants.LOG_SEPARATOR)
 
     def log_error(self, error):
         """记录错误信息"""
         error_msg = f"错误: {str(error)}"
         self.log_manager.log_message(error_msg)
-        self.log_manager.log_message("=" * 50)
+        self.log_manager.log_message(Constants.LOG_SEPARATOR)

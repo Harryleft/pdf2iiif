@@ -7,12 +7,13 @@ import fitz
 from pathlib import Path
 from iiif import IIIFStatic
 from iiif_prezi3 import Manifest, config, KeyValueString
+from config import Constants
 
 
 # 默认路径，可以被GUI动态修改
-extract_path = Path("output/images")
-image_path = Path("output/iiif/images")
-manifest_path = Path("output/iiif")
+extract_path = Path(f"{Constants.DEFAULT_OUTPUT_DIR}/images")
+image_path = Path(f"{Constants.DEFAULT_OUTPUT_DIR}/iiif/images")
+manifest_path = Path(f"{Constants.DEFAULT_OUTPUT_DIR}/iiif")
 
 
 def ensure_dirs():
@@ -57,12 +58,12 @@ def extract_images_from_pdf(pdf_path):
 
 def generate_iiif(
         images, pdf,
-        manifest_label="Example Manifest from PDF",
-        manifest_summary="Sample P3 manifest with images from PDF",
-        base_uri="https://localhost:8000/iiif",
-        base_image_uri="https://localhost:8000/images",
+        manifest_label=Constants.DEFAULT_MANIFEST_LABEL,
+        manifest_summary=Constants.DEFAULT_MANIFEST_SUMMARY,
+        base_uri=Constants.DEFAULT_BASE_URI,
+        base_image_uri=Constants.DEFAULT_BASE_IMAGE_URI,
         output_path=None,
-        tile_size=512):
+        tile_size=Constants.DEFAULT_TILE_SIZE):
     # 如果未指定输出路径，则使用全局变量中的路径
     if output_path is None:
         output_path = str(manifest_path.parent)

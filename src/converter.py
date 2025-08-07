@@ -104,7 +104,8 @@ class Converter:
         except Exception as e:
             # 记录错误信息
             self.logger.log_error(e)
-            self.ui_builder.root.after(0, lambda: messagebox.showerror("转换错误", f"转换过程中发生错误:\n{str(e)}"))
+            # 使用默认参数捕获e的当前值，避免闭包问题
+            self.ui_builder.root.after(0, lambda e=e: messagebox.showerror("转换错误", f"转换过程中发生错误:\n{str(e)}"))
 
         finally:
             # 恢复UI状态

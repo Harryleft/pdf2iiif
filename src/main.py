@@ -61,8 +61,11 @@ def generate_iiif(
         manifest_summary="Sample P3 manifest with images from PDF",
         base_uri="https://localhost:8000/iiif",
         base_image_uri="https://localhost:8000/images",
-        output_path="dist",
+        output_path=None,
         tile_size=512):
+    # 如果未指定输出路径，则使用全局变量中的路径
+    if output_path is None:
+        output_path = str(manifest_path.parent)
     """
     使用 iiif-prezi3 生成 IIIF v3 Manifest，并集成 IIIFStatic 进行静态瓦片生成。
 

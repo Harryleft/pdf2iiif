@@ -73,6 +73,9 @@ class Converter:
                     return
 
                 self.logger.log_message(f"成功提取 {len(images)} 个图像")
+                
+                # 记录临时目录路径用于后续清理
+                temp_dir = images[0].parent if images else None
 
                 # 生成IIIF，使用用户配置的参数
                 self.logger.log_message("生成IIIF清单和瓦片...")
@@ -115,6 +118,15 @@ class Converter:
                 # 恢复标准输出
                 import sys
                 sys.stdout = original_stdout
+                
+                # 清理临时目录
+                if 'temp_dir' in locals() and temp_dir and temp_dir.exists():
+                    try:
+                        import shutil
+                        shutil.rmtree(temp_dir)
+                        self.logger.log_message(f"已清理临时目录: {temp_dir}")
+                    except Exception as cleanup_error:
+                        self.logger.log_message(f"清理临时目录失败: {cleanup_error}")
 
         except Exception as e:
             # 记录错误信息

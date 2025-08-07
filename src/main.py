@@ -1,14 +1,9 @@
 import sys
 import fitz
-# from iiif import IIIFStatic
-# from pathlib import Path
-# from iiif_prezi3 import Manifest, config, KeyValueString
-
-import sys
-import fitz
 import json
 import uuid
 import hashlib
+import tempfile
 from pathlib import Path
 from pypinyin import pinyin, Style
 from iiif import IIIFStatic
@@ -17,23 +12,23 @@ from config import Constants
 
 
 # 默认路径，可以被GUI动态修改
-extract_path = Path(f"{Constants.DEFAULT_OUTPUT_DIR}/images")
-image_path = Path(f"{Constants.DEFAULT_OUTPUT_DIR}/iiif/images")
 manifest_path = Path(f"{Constants.DEFAULT_OUTPUT_DIR}/iiif")
 
 
 def ensure_dirs():
     """Construct output dirs"""
-    extract_path.mkdir(parents=True, exist_ok=True)
-    image_path.mkdir(parents=True, exist_ok=True)
     manifest_path.mkdir(parents=True, exist_ok=True)
 
 
 def extract_images_from_pdf(pdf_path):
-    """从PDF提取图像"""
+    """从PDF提取图像到临时目录"""
     doc = fitz.open(pdf_path)
     image_count = 0
 
+    # 创建临时目录存储提取的图像
+    temp_dir = Path(tempfile.mkdtemp(prefix="pdf2iiif_"))
+    print(f"使用临时目录: {temp_dir}")
+    
     images = []
     for i in range(len(doc)):
         page = i + 1
@@ -44,7 +39,7 @@ def extract_images_from_pdf(pdf_path):
             xref = img[0]
             image_data = doc.extract_image(xref)
             pix = fitz.Pixmap(image_data["image"])
-            target_out = Path(extract_path, f"{image_count:02}.jpg")
+            target_out = temp_dir / f"{image_count:02}.jpg"
 
             if pix.n - pix.alpha < 4:  # this is GRAY or RGB
                 pix.save(target_out)
@@ -236,10 +231,8 @@ def generate_iiif(
 
 def update_output_paths(output_dir):
     """更新输出路径"""
-    global extract_path, image_path, manifest_path
+    global manifest_path
     output_base = Path(output_dir)
-    extract_path = output_base / "images"
-    image_path = output_base / "iiif" / "images"
     manifest_path = output_base / "iiif"
 
 

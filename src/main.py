@@ -139,7 +139,19 @@ def generate_iiif(
     
     manifest_id = f"{base_uri}/{collection_slug}/{issue_number}/{manifest_uuid}/manifest.json"
 
-    manifest = Manifest(id=manifest_id, label=manifest_label, summary=manifest_summary)
+    # 确保label格式符合IIIF v3规范：应该是字典格式
+    if isinstance(manifest_label, str):
+        label_dict = {"en": [manifest_label]}
+    else:
+        label_dict = manifest_label
+    
+    # 确保summary格式符合IIIF v3规范
+    if isinstance(manifest_summary, str):
+        summary_dict = {"en": [manifest_summary]}
+    else:
+        summary_dict = manifest_summary
+    
+    manifest = Manifest(id=manifest_id, label=label_dict, summary=summary_dict)
     manifest.add_metadata(label="Generated from", value=str(Path(pdf).name))
 
     # 添加用户自定义元数据
@@ -210,10 +222,11 @@ def generate_iiif(
     print(f"Manifest saved to: {manifest_file}")
 
     # 返回manifest的ID和label，用于更新集合
-    # 确保返回的是字符串而不是KeyValueString对象
-    label_value = manifest.label.get_value(lang="en")
-    if isinstance(label_value, list):
-        label_value = label_value[0] if label_value else ""
+    # 从字典格式的label中提取字符串值
+    if isinstance(manifest.label, dict) and "en" in manifest.label:
+        label_value = manifest.label["en"][0] if manifest.label["en"] else ""
+    else:
+        label_value = str(manifest.label) if manifest.label else ""
 
     return {
         "id": manifest.id,
@@ -331,7 +344,6 @@ def main():
     """主函数，支持命令行参数"""
     if len(sys.argv) < 2:
         print("用法: python main.py <pdf文件路径> [报刊名称] [期次号]")
-        print("或者直接运行 python gui.py 使用图形界面")
         sys.exit(1)
 
     pdf_file = sys.argv[1]

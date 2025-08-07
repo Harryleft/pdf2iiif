@@ -10,9 +10,9 @@ from iiif_prezi3 import Manifest, config, KeyValueString
 
 
 # 默认路径，可以被GUI动态修改
-extract_path = Path("./output/images")
-image_path = Path("./output/iiif/images")
-manifest_path = Path("./output/iiif")
+extract_path = Path("output/images")
+image_path = Path("output/iiif/images")
+manifest_path = Path("output/iiif")
 
 
 def ensure_dirs():
@@ -204,7 +204,7 @@ def main():
     generate_iiif(images, pdf_file)
 
     print("完成!")
-    print(f"输出文件位于: {Path('../output').absolute()}")
+    print(f"输出文件位于: {Path('output').absolute()}")
 
 
 if __name__ == "__main__":

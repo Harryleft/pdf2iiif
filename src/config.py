@@ -20,8 +20,8 @@ class Constants:
     DEFAULT_TILE_SIZE = 512
     DEFAULT_API_VERSION = "3"
     DEFAULT_OUTPUT_DIR = "output"
-    DEFAULT_BASE_URI = "http://localhost:8000"
-    DEFAULT_BASE_IMAGE_URI = "http://localhost:8000/images"
+    DEFAULT_BASE_URI = "https://harryleft.github.io"
+    DEFAULT_BASE_IMAGE_URI = "https://harryleft.github.io/images"
     DEFAULT_MANIFEST_LABEL = "PDF转换的IIIF清单"
     DEFAULT_MANIFEST_SUMMARY = "由PDF生成的IIIF清单"
     
@@ -55,6 +55,9 @@ class AppConfig:
         self.base_image_uri = tk.StringVar(value=Constants.DEFAULT_BASE_IMAGE_URI)
         self.manifest_label = tk.StringVar(value=Constants.DEFAULT_MANIFEST_LABEL)
         self.manifest_summary = tk.StringVar(value=Constants.DEFAULT_MANIFEST_SUMMARY)
+        self.collection_label = tk.StringVar()
+        self.issue_number = tk.StringVar()
+        self.metadata = tk.Variable(value=[])
         self.tile_size = tk.IntVar(value=Constants.DEFAULT_TILE_SIZE)
         self.api_version = tk.StringVar(value=Constants.DEFAULT_API_VERSION)
         self.generate_thumbnails = tk.BooleanVar(value=True)
@@ -67,6 +70,9 @@ class AppConfig:
         self.base_image_uri.set(Constants.DEFAULT_BASE_IMAGE_URI)
         self.manifest_label.set(Constants.DEFAULT_MANIFEST_LABEL)
         self.manifest_summary.set(Constants.DEFAULT_MANIFEST_SUMMARY)
+        self.collection_label.set("")
+        self.issue_number.set("")
+        self.metadata.set([])
         self.tile_size.set(Constants.DEFAULT_TILE_SIZE)
         self.api_version.set(Constants.DEFAULT_API_VERSION)
         self.generate_thumbnails.set(True)
@@ -80,6 +86,11 @@ class AppConfig:
             f.write(f"base_image_uri={self.base_image_uri.get()}\n")
             f.write(f"manifest_label={self.manifest_label.get()}\n")
             f.write(f"manifest_summary={self.manifest_summary.get()}\n")
+            f.write(f"collection_label={self.collection_label.get()}\n")
+            f.write(f"issue_number={self.issue_number.get()}\n")
+            # 元数据需要特殊处理进行序列化
+            metadata_str = ";".join([f"{k}:{v}" for k, v in self.metadata.get()])
+            f.write(f"metadata={metadata_str}\n")
             f.write(f"tile_size={self.tile_size.get()}\n")
             f.write(f"api_version={self.api_version.get()}\n")
             f.write(f"generate_thumbnails={self.generate_thumbnails.get()}\n")
@@ -102,6 +113,17 @@ class AppConfig:
                         self.manifest_label.set(value)
                     elif key == 'manifest_summary':
                         self.manifest_summary.set(value)
+                    elif key == 'collection_label':
+                        self.collection_label.set(value)
+                    elif key == 'issue_number':
+                        self.issue_number.set(value)
+                    elif key == 'metadata':
+                        # 从字符串反序列化元数据
+                        if value:
+                            metadata_list = [tuple(item.split(':', 1)) for item in value.split(';')]
+                            self.metadata.set(metadata_list)
+                        else:
+                            self.metadata.set([])
                     elif key == 'tile_size':
                         self.tile_size.set(int(value))
                     elif key == 'api_version':
@@ -123,6 +145,8 @@ PDF文件: {self.pdf_path.get() or '未选择'}
 输出目录: {self.output_dir.get()}
 清单标签: {self.manifest_label.get()}
 清单描述: {self.manifest_summary.get()}
+报刊名称: {self.collection_label.get() or '未填写'}
+期次号: {self.issue_number.get() or '未填写'}
 基础URI: {self.base_uri.get()}
 图像URI: {self.base_image_uri.get()}
 瓦片大小: {self.tile_size.get()}px

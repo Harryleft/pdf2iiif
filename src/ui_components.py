@@ -45,6 +45,11 @@ class UIBuilder:
         notebook.add(basic_frame, text="基本设置")
         self.setup_basic_tab(basic_frame)
 
+        # 元数据设置标签页
+        metadata_frame = ttk.Frame(notebook, padding="10")
+        notebook.add(metadata_frame, text="元数据")
+        self.setup_metadata_tab(metadata_frame)
+
         # 高级设置标签页
         advanced_frame = ttk.Frame(notebook, padding="10")
         notebook.add(advanced_frame, text="高级设置")
@@ -123,6 +128,13 @@ class UIBuilder:
         ttk.Label(parent, text="清单描述:").grid(row=3, column=0, sticky=tk.W, pady=5)
         ttk.Entry(parent, textvariable=self.config.manifest_summary).grid(row=3, column=1, columnspan=2, sticky=(tk.W, tk.E), pady=5, padx=(5, 0))
 
+        # 报刊和期次信息
+        ttk.Label(parent, text="报刊名称:").grid(row=4, column=0, sticky=tk.W, pady=5)
+        ttk.Entry(parent, textvariable=self.config.collection_label).grid(row=4, column=1, columnspan=2, sticky=(tk.W, tk.E), pady=5, padx=(5, 0))
+
+        ttk.Label(parent, text="期次号:").grid(row=5, column=0, sticky=tk.W, pady=5)
+        ttk.Entry(parent, textvariable=self.config.issue_number).grid(row=5, column=1, columnspan=2, sticky=(tk.W, tk.E), pady=5, padx=(5, 0))
+
     def setup_advanced_tab(self, parent):
         """设置高级设置标签页"""
         parent.columnconfigure(1, weight=1)
@@ -158,6 +170,110 @@ class UIBuilder:
         options_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E))
 
         ttk.Checkbutton(options_frame, text="生成缩略图", variable=self.config.generate_thumbnails).grid(row=0, column=0, sticky=tk.W, pady=2)
+
+    def setup_metadata_tab(self, parent):
+        """设置元数据标签页"""
+        parent.columnconfigure(0, weight=1)
+        parent.rowconfigure(0, weight=1)
+
+        # 元数据列表
+        metadata_list_frame = ttk.LabelFrame(parent, text="自定义元数据", padding="10")
+        metadata_list_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        metadata_list_frame.columnconfigure(0, weight=1)
+        metadata_list_frame.rowconfigure(0, weight=1)
+
+        self.metadata_tree = ttk.Treeview(metadata_list_frame, columns=("key", "value"), show="headings")
+        self.metadata_tree.heading("key", text="键")
+        self.metadata_tree.heading("value", text="值")
+        self.metadata_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+
+        # 滚动条
+        scrollbar = ttk.Scrollbar(metadata_list_frame, orient=tk.VERTICAL, command=self.metadata_tree.yview)
+        self.metadata_tree.configure(yscroll=scrollbar.set)
+        scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+
+        # 编辑区域
+        edit_frame = ttk.Frame(parent, padding="10")
+        edit_frame.grid(row=1, column=0, sticky=(tk.W, tk.E))
+        edit_frame.columnconfigure(1, weight=1)
+
+        ttk.Label(edit_frame, text="键:").grid(row=0, column=0, padx=(0, 5))
+        self.metadata_key_entry = ttk.Entry(edit_frame)
+        self.metadata_key_entry.grid(row=0, column=1, sticky=(tk.W, tk.E))
+
+        ttk.Label(edit_frame, text="值:").grid(row=1, column=0, padx=(0, 5), pady=(5,0))
+        self.metadata_value_entry = ttk.Entry(edit_frame)
+        self.metadata_value_entry.grid(row=1, column=1, sticky=(tk.W, tk.E), pady=(5,0))
+
+        # 按钮
+        button_frame = ttk.Frame(parent)
+        button_frame.grid(row=2, column=0, pady=10)
+
+        ttk.Button(button_frame, text="添加/更新", command=self.add_or_update_metadata).pack(side=tk.LEFT, padx=5)
+        ttk.Button(button_frame, text="删除选中", command=self.remove_metadata).pack(side=tk.LEFT, padx=5)
+        ttk.Button(button_frame, text="清空条目", command=self.clear_metadata_entries).pack(side=tk.LEFT, padx=5)
+
+        # 绑定选择事件
+        self.metadata_tree.bind('<<TreeviewSelect>>', self.on_metadata_select)
+
+        # 加载现有元数据
+        self.load_metadata_to_tree()
+
+    def load_metadata_to_tree(self):
+        self.metadata_tree.delete(*self.metadata_tree.get_children())
+        for key, value in self.config.metadata.get():
+            self.metadata_tree.insert("", tk.END, values=(key, value))
+
+    def add_or_update_metadata(self):
+        key = self.metadata_key_entry.get()
+        value = self.metadata_value_entry.get()
+        if not key:
+            messagebox.showwarning("输入错误", "元数据"键"不能为空。")
+            return
+
+        current_metadata = self.config.metadata.get()
+        # 检查键是否已存在
+        keys = [item[0] for item in current_metadata]
+        if key in keys:
+            # 更新
+            index = keys.index(key)
+            current_metadata[index] = (key, value)
+        else:
+            # 添加
+            current_metadata.append((key, value))
+        
+        self.config.metadata.set(current_metadata)
+        self.load_metadata_to_tree()
+        self.clear_metadata_entries()
+
+    def remove_metadata(self):
+        selected_item = self.metadata_tree.selection()
+        if not selected_item:
+            messagebox.showwarning("没有选中", "请先选择要删除的元数据项。")
+            return
+
+        current_metadata = self.config.metadata.get()
+        selected_key = self.metadata_tree.item(selected_item, "values")[0]
+        
+        new_metadata = [item for item in current_metadata if item[0] != selected_key]
+        self.config.metadata.set(new_metadata)
+        self.load_metadata_to_tree()
+        self.clear_metadata_entries()
+
+    def on_metadata_select(self, event):
+        selected_item = self.metadata_tree.selection()
+        if not selected_item:
+            return
+        
+        key, value = self.metadata_tree.item(selected_item, "values")
+        self.metadata_key_entry.delete(0, tk.END)
+        self.metadata_key_entry.insert(0, key)
+        self.metadata_value_entry.delete(0, tk.END)
+        self.metadata_value_entry.insert(0, value)
+
+    def clear_metadata_entries(self):
+        self.metadata_key_entry.delete(0, tk.END)
+        self.metadata_value_entry.delete(0, tk.END)
 
     def create_button_frame(self, parent):
         """创建按钮区域"""

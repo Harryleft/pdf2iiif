@@ -221,28 +221,26 @@ class UIBuilder:
 
     def load_metadata_to_tree(self):
         self.metadata_tree.delete(*self.metadata_tree.get_children())
-        for key, value in self.config.metadata.get():
+        for key, value in self.config.metadata:
             self.metadata_tree.insert("", tk.END, values=(key, value))
 
     def add_or_update_metadata(self):
         key = self.metadata_key_entry.get()
         value = self.metadata_value_entry.get()
         if not key:
-            messagebox.showwarning("输入错误", "元数据"键"不能为空。")
+            messagebox.showwarning("输入错误", "元数据“键”不能为空。")
             return
 
-        current_metadata = self.config.metadata.get()
         # 检查键是否已存在
-        keys = [item[0] for item in current_metadata]
+        keys = [item[0] for item in self.config.metadata]
         if key in keys:
             # 更新
             index = keys.index(key)
-            current_metadata[index] = (key, value)
+            self.config.metadata[index] = (key, value)
         else:
             # 添加
-            current_metadata.append((key, value))
+            self.config.metadata.append((key, value))
         
-        self.config.metadata.set(current_metadata)
         self.load_metadata_to_tree()
         self.clear_metadata_entries()
 
@@ -252,11 +250,9 @@ class UIBuilder:
             messagebox.showwarning("没有选中", "请先选择要删除的元数据项。")
             return
 
-        current_metadata = self.config.metadata.get()
         selected_key = self.metadata_tree.item(selected_item, "values")[0]
         
-        new_metadata = [item for item in current_metadata if item[0] != selected_key]
-        self.config.metadata.set(new_metadata)
+        self.config.metadata = [item for item in self.config.metadata if item[0] != selected_key]
         self.load_metadata_to_tree()
         self.clear_metadata_entries()
 

@@ -57,7 +57,7 @@ class AppConfig:
         self.manifest_summary = tk.StringVar(value=Constants.DEFAULT_MANIFEST_SUMMARY)
         self.collection_label = tk.StringVar()
         self.issue_number = tk.StringVar()
-        self.metadata = tk.Variable(value=[])
+        self.metadata = []
         self.tile_size = tk.IntVar(value=Constants.DEFAULT_TILE_SIZE)
         self.api_version = tk.StringVar(value=Constants.DEFAULT_API_VERSION)
         self.generate_thumbnails = tk.BooleanVar(value=True)
@@ -72,7 +72,7 @@ class AppConfig:
         self.manifest_summary.set(Constants.DEFAULT_MANIFEST_SUMMARY)
         self.collection_label.set("")
         self.issue_number.set("")
-        self.metadata.set([])
+        self.metadata = []
         self.tile_size.set(Constants.DEFAULT_TILE_SIZE)
         self.api_version.set(Constants.DEFAULT_API_VERSION)
         self.generate_thumbnails.set(True)
@@ -89,7 +89,7 @@ class AppConfig:
             f.write(f"collection_label={self.collection_label.get()}\n")
             f.write(f"issue_number={self.issue_number.get()}\n")
             # 元数据需要特殊处理进行序列化
-            metadata_str = ";".join([f"{k}:{v}" for k, v in self.metadata.get()])
+            metadata_str = ";".join([f"{k}:{v}" for k, v in self.metadata])
             f.write(f"metadata={metadata_str}\n")
             f.write(f"tile_size={self.tile_size.get()}\n")
             f.write(f"api_version={self.api_version.get()}\n")
@@ -120,10 +120,9 @@ class AppConfig:
                     elif key == 'metadata':
                         # 从字符串反序列化元数据
                         if value:
-                            metadata_list = [tuple(item.split(':', 1)) for item in value.split(';')]
-                            self.metadata.set(metadata_list)
+                            self.metadata = [tuple(item.split(':', 1)) for item in value.split(';')]
                         else:
-                            self.metadata.set([])
+                            self.metadata = []
                     elif key == 'tile_size':
                         self.tile_size.set(int(value))
                     elif key == 'api_version':

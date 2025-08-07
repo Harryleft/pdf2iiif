@@ -318,7 +318,7 @@ class UIBuilder:
         )
         if filename:
             self.config.pdf_path.set(filename)
-            self.config.update_manifest_label_from_pdf(filename)
+            self.config.parse_pdf_path(filename)
 
     def browse_output_dir(self):
         """浏览输出目录"""

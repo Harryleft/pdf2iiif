@@ -206,13 +206,14 @@ def generate_iiif(
     with open(manifest_file, "w", encoding="utf-8") as f:
         f.write(manifest.json(indent=2))
 
-    print(f"\n任务完成！")
-    print(f"  - 图像瓦片已生成在: {image_dir}")
-    print(f"  - Manifest 已保存至: {manifest_file}")
+    print(f"\nIIIF Manifest and tiles generated successfully.")
+    print(f"Manifest saved to: {manifest_file}")
 
-    # --- 6. 更新集合 ---
-    update_newspaper_collection(output_dir, base_uri, collection_label, issue_number, manifest_id, manifest_label)
-    update_top_level_collection(output_dir, base_uri, collection_label)
+    # 返回manifest的ID和label，用于更新集合
+    return {
+        "id": manifest.id,
+        "label": manifest.label.get_value()
+    }
 
 
 def update_output_paths(output_dir):
@@ -228,29 +229,45 @@ def to_pinyin(text):
     """将文本转换为拼音字符串，用作URL slug"""
     return ''.join(item[0] for item in pinyin(text, style=Style.NORMAL))
 
-def update_newspaper_collection(output_dir, base_uri, collection_label, issue_number, manifest_id, manifest_label):
-    """创建或更新单个报刊的子集合"""
+def update_newspaper_collection(collection_path, collection_label, manifest_info, base_uri):
+    """更新报纸的顶层Collection，添加新的Manifest。"""
     collection_slug = to_pinyin(collection_label)
-    collection_path = Path(output_dir) / "iiif" / collection_slug
-    collection_path.mkdir(parents=True, exist_ok=True)
-    collection_file = collection_path / "collection.json"
     collection_id = f"{base_uri}/{collection_slug}/collection.json"
 
-    if collection_file.exists():
-        with open(collection_file, 'r', encoding='utf-8') as f:
-            collection = Collection.parse_raw(f.read())
+    if collection_path.exists():
+        with open(collection_path, "r", encoding="utf-8") as f:
+            try:
+                collection_data = json.load(f)
+                # 确保从JSON加载的数据是有效的Collection结构
+                if 'id' not in collection_data or 'type' not in collection_data or collection_data['type'] != 'Collection':
+                    print(f"Warning: {collection_path} is not a valid Collection. Re-initializing.")
+                    collection = Collection(id=collection_id, label=collection_label)
+                else:
+                    collection = Collection(**collection_data)
+            except json.JSONDecodeError:
+                print(f"Warning: Could not decode JSON from {collection_path}. Re-initializing.")
+                collection = Collection(id=collection_id, label=collection_label)
     else:
         collection = Collection(id=collection_id, label=collection_label)
 
     # 检查Manifest是否已存在
-    if not any(hasattr(item, 'id') and item.id == manifest_id for item in collection.items):
-        # 创建一个Manifest的引用并添加到集合中
-        manifest_ref = Manifest(id=manifest_id, label=manifest_label)
-        collection.add_item(manifest_ref)
+    manifest_exists = any(hasattr(item, 'id') and item.id == manifest_info["id"] for item in collection.items)
 
-    with open(collection_file, 'w', encoding='utf-8') as f:
+    if not manifest_exists:
+        # 直接将manifest_info字典作为引用添加到items
+        collection.add_item_by_id_and_label(
+            id=manifest_info["id"],
+            label=manifest_info["label"],
+            type="Manifest"
+        )
+        print(f"Added manifest {manifest_info['id']} to collection {collection.id}")
+    else:
+        print(f"Manifest {manifest_info['id']} already in collection {collection.id}")
+
+    # 确保集合的保存目录存在
+    collection_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(collection_path, "w", encoding="utf-8") as f:
         f.write(collection.json(indent=2))
-    print(f"已更新报刊子集合: {collection_file}")
 
 def update_top_level_collection(output_dir, base_uri, newspaper_label):
     """创建或更新顶级集合，指向各个报刊的子集合"""

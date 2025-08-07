@@ -3,7 +3,7 @@ from pathlib import Path
 from tkinter import messagebox
 
 # 导入原有的功能函数
-from main import extract_images_from_pdf, generate_iiif, ensure_dirs, update_output_paths
+from main import extract_images_from_pdf, generate_iiif, ensure_dirs, update_output_paths, update_newspaper_collection, to_pinyin
 
 
 class Converter:
@@ -76,7 +76,7 @@ class Converter:
 
                 # 生成IIIF，使用用户配置的参数
                 self.logger.log_message("生成IIIF清单和瓦片...")
-                generate_iiif(
+                manifest_info = generate_iiif(
                     images=images,
                     pdf=self.config.pdf_path.get(),
                     collection_label=self.config.collection_label.get(),
@@ -88,6 +88,17 @@ class Converter:
                     base_image_uri=self.config.base_image_uri.get(),
                     output_path=self.config.output_dir.get(),
                     tile_size=self.config.tile_size.get()
+                )
+
+                # --- 更新报纸集合 ---
+                self.logger.log_message("更新报刊Collection...")
+                collection_slug = to_pinyin(self.config.collection_label.get())
+                collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
+                update_newspaper_collection(
+                    collection_path=collection_path,
+                    collection_label=self.config.collection_label.get(),
+                    manifest_info=manifest_info,
+                    base_uri=self.config.base_uri.get()
                 )
 
                 # 记录完成信息

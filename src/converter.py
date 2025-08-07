@@ -173,8 +173,27 @@ class Converter:
             folder_path = Path(self.config.batch_folder_path.get())
             pdf_files = list(folder_path.glob("*.pdf"))
             
+            # 过滤已处理的PDF文件
+            unprocessed_files = []
+            skipped_count = 0
+            
+            for pdf_file in pdf_files:
+                if self.is_pdf_processed(pdf_file):
+                    skipped_count += 1
+                    self.logger.log_message(f"跳过已处理文件: {pdf_file.name}")
+                else:
+                    unprocessed_files.append(pdf_file)
+            
             self.logger.log_message(f"开始批处理转换，共找到 {len(pdf_files)} 个PDF文件")
+            self.logger.log_message(f"跳过已处理: {skipped_count} 个文件")
+            self.logger.log_message(f"待处理: {len(unprocessed_files)} 个文件")
             self.logger.log_message(f"最大并发数: {self.config.max_concurrent_jobs.get()}")
+            
+            # 如果没有需要处理的文件，直接返回
+            if not unprocessed_files:
+                self.logger.log_message("所有文件均已处理，批处理完成")
+                self.ui_builder.root.after(0, lambda: messagebox.showinfo("批处理完成", "所有PDF文件均已处理，无需重新转换。"))
+                return
             
             # 更新输出路径
             update_output_paths(self.config.output_dir.get())
@@ -192,9 +211,9 @@ class Converter:
                 failed_conversions = 0
                 
                 with concurrent.futures.ThreadPoolExecutor(max_workers=self.config.max_concurrent_jobs.get()) as executor:
-                    # 提交所有任务
-                    future_to_pdf = {executor.submit(self.convert_single_pdf, pdf_file, i+1, len(pdf_files)): pdf_file 
-                                   for i, pdf_file in enumerate(pdf_files)}
+                    # 提交所有任务（仅处理未处理的文件）
+                    future_to_pdf = {executor.submit(self.convert_single_pdf, pdf_file, i+1, len(unprocessed_files)): pdf_file 
+                                   for i, pdf_file in enumerate(unprocessed_files)}
                     
                     # 处理完成的任务
                     for future in concurrent.futures.as_completed(future_to_pdf):
@@ -221,6 +240,7 @@ class Converter:
                 self.ui_builder.root.after(0, lambda: messagebox.showinfo("批处理完成",
                     f"批处理转换完成!\n\n"
                     f"总文件数: {len(pdf_files)}\n"
+                    f"跳过已处理: {skipped_count} 个\n"
                     f"成功转换: {successful_conversions} 个\n"
                     f"转换失败: {failed_conversions} 个\n"
                     f"输出位置: {Path(self.config.output_dir.get()).absolute()}"))
@@ -239,6 +259,27 @@ class Converter:
         finally:
             # 恢复UI状态
             self.ui_builder.root.after(0, self.ui_builder.stop_progress)
+    
+    def is_pdf_processed(self, pdf_file):
+        """检查PDF文件是否已处理（通过检查manifest.json是否存在）"""
+        try:
+            # 解析PDF文件路径信息
+            pdf_path = Path(pdf_file)
+            file_issue_number = pdf_path.stem  # 文件名作为期次号
+            file_collection_label = pdf_path.parent.name  # 父目录作为报刊名称
+            
+            # 生成预期的manifest.json路径
+            collection_slug = to_pinyin(file_collection_label)
+            output_dir = Path(self.config.output_dir.get())
+            manifest_path = output_dir / "iiif" / collection_slug / file_issue_number / "manifest.json"
+            
+            # 检查manifest.json文件是否存在
+            return manifest_path.exists()
+            
+        except Exception as e:
+            # 如果检查过程中出现任何错误，认为文件未处理
+            self.logger.log_message(f"检查文件 {pdf_file.name} 处理状态时出错: {str(e)}")
+            return False
     
     def convert_single_pdf(self, pdf_file, current_index, total_count):
         """转换单个PDF文件（用于批处理）"""

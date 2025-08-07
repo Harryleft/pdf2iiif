@@ -29,8 +29,25 @@ class Constants:
     TILE_SIZE_OPTIONS = [256, 512, 1024]
     API_VERSION_OPTIONS = ["2", "3"]
     
+    # IIIF配置字典
+    IIIF_CONFIG = {
+        # 语言配置
+        "language": "zh-CN",
+        
+        # 权限配置
+        "rights": "http://rightsstatements.org/vocab/NoC-CR/1.0/",
+        
+        # 图像服务配置
+        "image_service_type": "ImageService3",
+        "image_service_level": "level0",
+        
+        # IIIF上下文配置
+        "presentation_context": "http://iiif.io/api/presentation/3/context.json",
+        "image_context": "http://iiif.io/api/image/3/context.json"
+    }
+    
     # 关于信息
-    ABOUT_VERSION = "1.0"
+    ABOUT_VERSION = "0.1"
     ABOUT_TEXT = """PDF转IIIF工具 v{version}
 
 这是一个将PDF文件转换为IIIF格式的工具。

@@ -91,7 +91,7 @@ def generate_iiif(
     """
     # --- 1. 基础配置 ---
     # 为 iiif-prezi3 设置默认语言
-    config.configs['helpers.auto_fields.AutoLang'].auto_lang = "en"
+    config.configs['helpers.auto_fields.AutoLang'].auto_lang = "zh-CN"
 
     # --- 1. 路径和URI配置 ---
     # 将报刊名称和期号转换为路径和URI安全的形式
@@ -136,17 +136,17 @@ def generate_iiif(
 
     # 确保label格式符合IIIF v3规范：应该是字典格式
     if isinstance(manifest_label, str):
-        label_dict = {"en": [manifest_label]}
+        label_dict = {"zh-CN": [manifest_label]}
     else:
         label_dict = manifest_label
     
-    # 确保summary格式符合IIIF v3规范
-    if isinstance(manifest_summary, str):
-        summary_dict = {"en": [manifest_summary]}
-    else:
-        summary_dict = manifest_summary
+    # summary字段动态生成，与label保持一致
+    summary_dict = label_dict
     
     manifest = Manifest(id=manifest_id, label=label_dict, summary=summary_dict)
+    
+    # 添加rights字段到manifest根级别
+    manifest.rights = "http://rightsstatements.org/vocab/NoC-CR/1.0/"
     manifest.add_metadata(label="Generated from", value=str(Path(pdf).name))
 
     # 添加用户自定义元数据
@@ -218,8 +218,8 @@ def generate_iiif(
 
     # 返回manifest的ID和label，用于更新集合
     # 从字典格式的label中提取字符串值
-    if isinstance(manifest.label, dict) and "en" in manifest.label:
-        label_value = manifest.label["en"][0] if manifest.label["en"] else ""
+    if isinstance(manifest.label, dict) and "zh-CN" in manifest.label:
+        label_value = manifest.label["zh-CN"][0] if manifest.label["zh-CN"] else ""
     else:
         label_value = str(manifest.label) if manifest.label else ""
 
@@ -291,7 +291,7 @@ def update_newspaper_collection(collection_path, collection_label, manifest_info
             # 确保label格式符合IIIF v3规范
             label_value = manifest_info["label"]
             if isinstance(label_value, str):
-                label_dict = {"en": [label_value]}
+                label_dict = {"zh-CN": [label_value]}
             else:
                 label_dict = label_value
             

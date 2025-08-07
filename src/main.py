@@ -259,12 +259,9 @@ def update_newspaper_collection(collection_path, collection_label, manifest_info
     manifest_exists = any(hasattr(item, 'id') and item.id == manifest_info["id"] for item in collection.items)
 
     if not manifest_exists:
-        # 直接将manifest_info字典作为引用添加到items
-        collection.add_item_by_id_and_label(
-            id=manifest_info["id"],
-            label=manifest_info["label"],
-            type="Manifest"
-        )
+        # 创建一个Manifest引用对象并添加到Collection中
+        manifest_ref = Manifest(id=manifest_info["id"], label=manifest_info["label"])
+        collection.add_item(manifest_ref)
         print(f"Added manifest {manifest_info['id']} to collection {collection.id}")
     else:
         print(f"Manifest {manifest_info['id']} already in collection {collection.id}")

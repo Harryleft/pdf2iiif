@@ -210,9 +210,14 @@ def generate_iiif(
     print(f"Manifest saved to: {manifest_file}")
 
     # 返回manifest的ID和label，用于更新集合
+    # 确保返回的是字符串而不是KeyValueString对象
+    label_value = manifest.label.get_value(lang="en")
+    if isinstance(label_value, list):
+        label_value = label_value[0] if label_value else ""
+
     return {
         "id": manifest.id,
-        "label": manifest.label.get_value()
+        "label": label_value
     }
 
 

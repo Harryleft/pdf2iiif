@@ -69,10 +69,14 @@
         document.querySelectorAll('.catalog-item').forEach(n=>n.classList.remove('active'));
         item.classList.add('active');
         const manifest = item.dataset.manifest;
+        console.log('点击目录项，加载清单:', manifest);
         // 把 manifest 传给 uv.html（用 hash 参数，URLAdaptor 会读取）
         const iframe = document.getElementById('uv-frame');
-        const src = `uv.html#?manifest=${encodeURIComponent(manifest)}&embedded=true`;
-        if(iframe.src !== src) iframe.src = src;
+        // 添加时间戳参数，确保每次都重新加载 iframe
+        const ts = Date.now();
+        const src = `uv.html?v=${ts}#?iiifManifestId=${encodeURIComponent(manifest)}&embedded=true`;
+        console.log('iframe src:', src);
+        iframe.src = src; // 强制更新 iframe 的 src，不再检查是否相同
       });
     }
 

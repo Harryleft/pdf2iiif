@@ -12,6 +12,7 @@ class PathConfig:
     IMAGES_DIR_NAME = "images"
     COLLECTION_FILENAME = "collection.json"
     MANIFEST_FILENAME = "manifest.json"
+    DEFAULT_OUTPUT_DIR = str(PROJECT_ROOT / "output")
 
 
 class IIIFConfig:
@@ -56,7 +57,7 @@ class Constants:
     # 默认值
     DEFAULT_TILE_SIZE = 512
     DEFAULT_API_VERSION = "3"
-    DEFAULT_OUTPUT_DIR = str(PROJECT_ROOT / "output")
+
     
     # 环境相关配置 - 通过环境变量区分开发和部署环境
     @staticmethod
@@ -117,7 +118,7 @@ class AppConfig:
     def __init__(self):
         # 初始化变量
         self.pdf_path = tk.StringVar()
-        self.output_dir = tk.StringVar(value=Constants.DEFAULT_OUTPUT_DIR)
+        self.output_dir = tk.StringVar(value=PathConfig.DEFAULT_OUTPUT_DIR)
         self.base_uri = tk.StringVar(value=Constants.get_base_uri())
         self.base_image_uri = tk.StringVar(value=Constants.get_base_uri())
         self.manifest_label = tk.StringVar(value=Constants.DEFAULT_MANIFEST_LABEL)

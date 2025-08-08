@@ -5,7 +5,7 @@ from tkinter import messagebox
 import time
 
 # 导入原有的功能函数
-from main import extract_images_from_pdf, update_newspaper_collection
+from src.utils import extract_images_from_pdf, update_newspaper_collection
 from iiif_generator import generate_iiif
 from utils import to_pinyin, ensure_dirs
 

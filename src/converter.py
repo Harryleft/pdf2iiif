@@ -1,13 +1,13 @@
 import threading
 import concurrent.futures
 from pathlib import Path
-from tkinter import messagebox
 import time
+import tkinter.messagebox as messagebox
 
-# 导入原有的功能函数
+# 导入原有的功能函数（统一绝对导入）
 from src.utils import extract_images_from_pdf, update_newspaper_collection
-from iiif_generator import generate_iiif
-from utils import to_pinyin, ensure_dirs
+from src.iiif_generator import generate_iiif
+from src.utils import to_pinyin, ensure_dirs
 
 
 class Converter:
@@ -73,89 +73,51 @@ class Converter:
         thread.start()
 
     def single_conversion_thread(self):
-        """转换线程"""
+        """单文件转换线程（UI包装），复用内部处理函数"""
         try:
             # 开始记录日志
             self.logger.start_logging(self.config)
-
-
-
-
-
-            # 提取图像
-            self.logger.log_message("从PDF提取图像...")
-
             # 重定向标准输出到日志
             original_stdout = self.logger.redirect_stdout()
-
             try:
-                images = extract_images_from_pdf(self.config.pdf_path.get())
-
-                if not images:
-                    self.logger.log_message("警告: 没有从PDF中提取到图像")
-                    self.ui_builder.root.after(0, lambda: messagebox.showwarning("警告", "没有从PDF中提取到图像"))
-                    return
-
-                self.logger.log_message(f"成功提取 {len(images)} 个图像")
-                
-                # 记录临时目录路径用于后续清理
-                temp_dir = images[0].parent if images else None
-
-                # 生成IIIF，使用用户配置的参数
-                self.logger.log_message("生成IIIF清单和瓦片...")
-                manifest_info = generate_iiif(
-                    images=images,
-                    pdf=self.config.pdf_path.get(),
+                result = self._process_pdf(
+                    pdf_path=self.config.pdf_path.get(),
                     collection_label=self.config.collection_label.get(),
                     issue_number=self.config.issue_number.get(),
                     metadata=self.config.metadata,
                     manifest_label=self.config.manifest_label.get(),
                     manifest_summary=self.config.manifest_summary.get(),
-                    base_uri=self.config.base_uri.get(),
-                    base_image_uri=self.config.base_image_uri.get(),
-                    output_path=self.config.output_dir.get(),
-                    tile_size=self.config.tile_size.get()
                 )
 
-                # --- 更新报纸集合 ---
-                self.logger.log_message("更新报刊Collection...")
-                collection_slug = to_pinyin(self.config.collection_label.get())
-                collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
-                update_newspaper_collection(
-                    collection_path=collection_path,
-                    collection_label=self.config.collection_label.get(),
-                    manifest_info=manifest_info,
-                    base_uri=self.config.base_uri.get()
+                # 根据结果反馈UI
+                import tkinter.messagebox as messagebox
+                if not result.get("success"):
+                    self.ui_builder.root.after(0, lambda: messagebox.showwarning("警告", "没有从PDF中提取到图像"))
+                    return
+
+                image_count = result.get("image_count", 0)
+                self.logger.log_completion(image_count, self.config.output_dir.get())
+
+                self.ui_builder.root.after(
+                    0,
+                    lambda: messagebox.showinfo(
+                        "成功",
+                        f"转换完成!\n\n"
+                        f"处理了 {image_count} 个图像\n"
+                        f"清单标签: {self.config.manifest_label.get()}\n"
+                        f"输出位置: {Path(self.config.output_dir.get()).absolute()}",
+                    ),
                 )
-
-                # 记录完成信息
-                self.logger.log_completion(len(images), self.config.output_dir.get())
-
-                # 显示成功消息
-                self.ui_builder.root.after(0, lambda: messagebox.showinfo("成功",
-                    f"转换完成!\n\n"
-                    f"处理了 {len(images)} 个图像\n"
-                    f"清单标签: {self.config.manifest_label.get()}\n"
-                    f"输出位置: {Path(self.config.output_dir.get()).absolute()}"))
-
             finally:
                 # 恢复标准输出
                 import sys
                 sys.stdout = original_stdout
-                
-                # 清理临时目录
-                if 'temp_dir' in locals() and temp_dir and temp_dir.exists():
-                    try:
-                        import shutil
-                        shutil.rmtree(temp_dir)
-                        self.logger.log_message(f"已清理临时目录: {temp_dir}")
-                    except Exception as cleanup_error:
-                        self.logger.log_message(f"清理临时目录失败: {cleanup_error}")
 
         except Exception as e:
             # 记录错误信息
             self.logger.log_error(e)
             # 使用默认参数捕获e的当前值，避免闭包问题
+            import tkinter.messagebox as messagebox
             self.ui_builder.root.after(0, lambda e=e: messagebox.showerror("转换错误", f"转换过程中发生错误:\n{str(e)}"))
 
         finally:
@@ -191,6 +153,7 @@ class Converter:
             # 如果没有需要处理的文件，直接返回
             if not unprocessed_files:
                 self.logger.log_message("所有文件均已处理，批处理完成")
+                import tkinter.messagebox as messagebox
                 self.ui_builder.root.after(0, lambda: messagebox.showinfo("批处理完成", "所有PDF文件均已处理，无需重新转换。"))
                 return
             
@@ -235,6 +198,7 @@ class Converter:
                 self.logger.log_message(f"输出位置: {Path(self.config.output_dir.get()).absolute()}")
                 
                 # 显示完成消息
+                import tkinter.messagebox as messagebox
                 self.ui_builder.root.after(0, lambda: messagebox.showinfo("批处理完成",
                     f"批处理转换完成!\n\n"
                     f"总文件数: {len(pdf_files)}\n"
@@ -252,6 +216,7 @@ class Converter:
             # 记录错误信息
             self.logger.log_error(e)
             # 使用默认参数捕获e的当前值，避免闭包问题
+            import tkinter.messagebox as messagebox
             self.ui_builder.root.after(0, lambda e=e: messagebox.showerror("批处理错误", f"批处理过程中发生错误:\n{str(e)}"))
         
         finally:
@@ -285,66 +250,83 @@ class Converter:
         try:
             self.logger.log_message(f"[{current_index}/{total_count}] 开始处理: {pdf_file.name}")
             
-            # 为当前PDF文件创建独立的配置参数
+            # 计算文件特定参数并复用内部处理函数
             pdf_path = Path(pdf_file)
-            
-            # 从PDF文件名和路径解析独立的元数据
-            file_issue_number = pdf_path.stem  # 文件名作为期次号
-            file_collection_label = pdf_path.parent.name  # 父目录作为报刊名称
-            file_manifest_label = f"{file_collection_label} - {file_issue_number}"  # 动态生成标签
-            file_manifest_summary = f"{file_collection_label} - {file_issue_number}"  # 动态生成摘要
-            
-            # 创建当前文件的独立元数据（基于用户配置但添加文件特定信息）
-            file_metadata = list(self.config.metadata)  # 复制用户设置的元数据
-            # 添加文件特定的元数据
+            file_issue_number = pdf_path.stem
+            file_collection_label = pdf_path.parent.name
+            file_manifest_label = f"{file_collection_label} - {file_issue_number}"
+            file_manifest_summary = f"{file_collection_label} - {file_issue_number}"
+
+            file_metadata = list(self.config.metadata)
             if not any(item[0] == '来源文件' for item in file_metadata):
-                file_metadata.append(('来源文件', pdf_file.name))
-            
-            # 提取图像
-            images = extract_images_from_pdf(str(pdf_file))
-            
-            if not images:
-                self.logger.log_message(f"警告: 没有从 {pdf_file.name} 中提取到图像")
-                return False
-            
-            # 记录临时目录路径用于后续清理
-            temp_dir = images[0].parent if images else None
-            
-            # 生成IIIF，使用文件特定的参数
-            manifest_info = generate_iiif(
-                images=images,
-                pdf=str(pdf_file),
-                collection_label=file_collection_label,  # 使用文件特定的报刊名称
-                issue_number=file_issue_number,  # 使用文件特定的期次号
-                metadata=file_metadata,  # 使用文件特定的元数据
-                manifest_label=file_manifest_label,  # 使用文件特定的标签
-                manifest_summary=file_manifest_summary,  # 使用文件特定的摘要
-                base_uri=self.config.base_uri.get(),
-                base_image_uri=self.config.base_image_uri.get(),
-                output_path=self.config.output_dir.get(),
-                tile_size=self.config.tile_size.get()
-            )
-            
-            # 更新报纸集合
-            collection_slug = to_pinyin(file_collection_label)
-            collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
-            update_newspaper_collection(
-                collection_path=collection_path,
+                # 使用不带扩展名的文件名
+                file_metadata.append(('来源文件', file_issue_number))
+
+            result = self._process_pdf(
+                pdf_path=str(pdf_file),
                 collection_label=file_collection_label,
-                manifest_info=manifest_info,
-                base_uri=self.config.base_uri.get()
+                issue_number=file_issue_number,
+                metadata=file_metadata,
+                manifest_label=file_manifest_label,
+                manifest_summary=file_manifest_summary,
             )
-            
-            # 清理临时目录
-            if temp_dir and temp_dir.exists():
-                try:
-                    import shutil
-                    shutil.rmtree(temp_dir)
-                except Exception as cleanup_error:
-                    self.logger.log_message(f"清理临时目录失败: {cleanup_error}")
-            
-            return True
+
+            return bool(result.get("success"))
                 
         except Exception as e:
             self.logger.log_message(f"转换 {pdf_file.name} 时发生错误: {str(e)}")
             return False
+
+    def _process_pdf(self, pdf_path, collection_label, issue_number, metadata, manifest_label, manifest_summary):
+        """
+        纯业务处理：提取图像、生成IIIF、更新集合、清理临时目录。
+        返回结构: {"success": bool, "image_count": int, "manifest_info": dict|None}
+        """
+        # 提取图像
+        self.logger.log_message("从PDF提取图像...")
+        images = extract_images_from_pdf(pdf_path)
+
+        if not images:
+            self.logger.log_message("警告: 没有从PDF中提取到图像")
+            return {"success": False, "image_count": 0, "manifest_info": None}
+
+        self.logger.log_message(f"成功提取 {len(images)} 个图像")
+        temp_dir = images[0].parent if images else None
+
+        # 生成IIIF
+        self.logger.log_message("生成IIIF清单和瓦片...")
+        manifest_info = generate_iiif(
+            images=images,
+            pdf=pdf_path,
+            collection_label=collection_label,
+            issue_number=issue_number,
+            metadata=metadata,
+            manifest_label=manifest_label,
+            manifest_summary=manifest_summary,
+            base_uri=self.config.base_uri.get(),
+            base_image_uri=self.config.base_image_uri.get(),
+            output_path=self.config.output_dir.get(),
+            tile_size=self.config.tile_size.get(),
+        )
+
+        # 更新报纸集合
+        self.logger.log_message("更新报刊Collection...")
+        collection_slug = to_pinyin(collection_label)
+        collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
+        update_newspaper_collection(
+            collection_path=collection_path,
+            collection_label=collection_label,
+            manifest_info=manifest_info,
+            base_uri=self.config.base_uri.get(),
+        )
+
+        # 清理临时目录
+        if temp_dir and temp_dir.exists():
+            try:
+                import shutil
+                shutil.rmtree(temp_dir)
+                self.logger.log_message(f"已清理临时目录: {temp_dir}")
+            except Exception as cleanup_error:
+                self.logger.log_message(f"清理临时目录失败: {cleanup_error}")
+
+        return {"success": True, "image_count": len(images), "manifest_info": manifest_info}

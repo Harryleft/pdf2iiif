@@ -36,8 +36,23 @@ class IIIFConfig:
     # 提供者信息
     REQUIRED_STATEMENT = {
         "label": {"zh-CN": ["提供者"]},
-        "value": {"zh-CN": ["本资源来自韬奋纪念馆"]}
+        "value": {"zh-CN": ["本资源来自韬奋纪念馆，本清单由【不知道起什么名字】团队基于转换为IIIF，供上海图书馆开放数据竞赛研究与展示使用。"]}
     }
+  
+    PROVIDER = {
+        "id": "https://zoutaofen.com",
+        "type": "Agent",
+        "label": {"zh-CN": ["韬奋纪念馆"]}
+    }
+
+    SEE_ALSO = [
+        {
+            "id": "https://www.zoutaofen.com/resource/show/101.html",
+            "type": "Dataset",
+            "label": {"zh-CN": ["韬奋纪念馆中的主要刊物"]},
+            "format": "text/html"
+        }
+    ]
     
     # 阅读行为
     BEHAVIOR = ["paged"]

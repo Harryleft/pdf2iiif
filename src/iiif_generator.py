@@ -2,8 +2,8 @@ import json
 from pathlib import Path
 from iiif import IIIFStatic
 from iiif_prezi3 import Manifest, config
-from config import Constants, PathConfig, IIIFConfig
-from utils import to_pinyin
+from src.config import Constants, PathConfig, IIIFConfig
+from src.utils import to_pinyin
 import math
 from PIL import Image
 
@@ -74,24 +74,25 @@ def _create_manifest(manifest_id, label, summary, pdf_path, metadata):
     else:
         label_dict = label
 
-    if isinstance(summary, str):
-        summary_dict = {IIIFConfig.LANGUAGE: [summary]}
-    else:
-        summary_dict = summary
-
-    manifest = Manifest(id=manifest_id, label=label_dict, summary=summary_dict)
+    manifest = Manifest(id=manifest_id, label=label_dict)
     
     # 设置许可证
     manifest.license = IIIFConfig.LICENSE
     
     # 设置提供者信息
-    manifest.required_statement = IIIFConfig.REQUIRED_STATEMENT
+    manifest.requiredStatement = IIIFConfig.REQUIRED_STATEMENT
     
     # 设置阅读行为
     manifest.behavior = IIIFConfig.BEHAVIOR
     
     # 设置阅读方向
-    manifest.viewing_direction = IIIFConfig.VIEWING_DIRECTION
+    manifest.viewingDirection = IIIFConfig.VIEWING_DIRECTION
+
+    # 设置提供者
+    manifest.provider = IIIFConfig.PROVIDER
+
+    # 设置参考链接
+    manifest.seeAlso = IIIFConfig.SEE_ALSO
     
     # 添加卷/期元数据
     pdf_name = Path(pdf_path).stem
@@ -121,25 +122,25 @@ def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri,
         canvas = manifest.make_canvas(id=canvas_id, label=f"Page {idx + 1}")
 
         # --- 修复取整误差的关键代码 ---
-        with Image.open(image_path) as img:
-            original_width, original_height = img.size
+        # with Image.open(image_path) as img:
+        #     original_width, original_height = img.size
 
         # 检查图像宽度是否大于瓦片尺寸，只有在这种情况下才会发生缩放和取整问题
-        if original_width > tile_size:
-            # 模拟服务器端（iiif-static）向上取整的行为，计算出瓦片的高度
-            server_tile_height = math.ceil(
-                original_height * tile_size / original_width)
-            # 根据服务器端瓦片的宽高比，反推出一个修正过的、能让客户端计算正确的Manifest高度
-            # 将 math.ceil 改为 math.floor，避免边缘瓦片的404错误
-            manifest_height = math.floor(
-                original_width * server_tile_height / tile_size)
-
-            canvas.width = original_width
-            canvas.height = int(manifest_height)
-        else:
-            # 如果图像本身就小于瓦片尺寸，则不存在缩放问题，直接使用原始尺寸
-            canvas.width = original_width
-            canvas.height = original_height
+        # if original_width > tile_size:
+        #     # 模拟服务器端（iiif-static）向上取整的行为，计算出瓦片的高度
+        #     server_tile_height = math.ceil(
+        #         original_height * tile_size / original_width)
+        #     # 根据服务器端瓦片的宽高比，反推出一个修正过的、能让客户端计算正确的Manifest高度
+        #     # 将 math.ceil 改为 math.floor，避免边缘瓦片的404错误
+        #     manifest_height = math.floor(
+        #         original_width * server_tile_height / tile_size)
+        #
+        #     canvas.width = original_width
+        #     canvas.height = int(manifest_height)
+        # else:
+        #     # 如果图像本身就小于瓦片尺寸，则不存在缩放问题，直接使用原始尺寸
+        #     canvas.width = original_width
+        #     canvas.height = original_height
         # --- 修复结束 ---
 
         anno_page = canvas.add_image(

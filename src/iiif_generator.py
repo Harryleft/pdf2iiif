@@ -80,10 +80,22 @@ def _create_manifest(manifest_id, label, summary, pdf_path, metadata):
         summary_dict = summary
 
     manifest = Manifest(id=manifest_id, label=label_dict, summary=summary_dict)
+    
+    # 设置许可证
     manifest.license = IIIFConfig.LICENSE
-    # 去掉.pdf后缀
+    
+    # 设置提供者信息
+    manifest.required_statement = IIIFConfig.REQUIRED_STATEMENT
+    
+    # 设置阅读行为
+    manifest.behavior = IIIFConfig.BEHAVIOR
+    
+    # 设置阅读方向
+    manifest.viewing_direction = IIIFConfig.VIEWING_DIRECTION
+    
+    # 添加卷/期元数据
     pdf_name = Path(pdf_path).stem
-    manifest.add_metadata(label="卷次", value=pdf_name)
+    manifest.add_metadata(label="卷/期", value=pdf_name)
 
     if metadata:
         for item in metadata:

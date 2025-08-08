@@ -33,6 +33,18 @@ class IIIFConfig:
     DEFAULT_MANIFEST_LABEL = "PDF转换的IIIF清单"
     DEFAULT_MANIFEST_SUMMARY = "由PDF生成的IIIF清单"
 
+    # 提供者信息
+    REQUIRED_STATEMENT = {
+        "label": {"zh-CN": ["提供者"]},
+        "value": {"zh-CN": ["本资源来自韬奋纪念馆"]}
+    }
+    
+    # 阅读行为
+    BEHAVIOR = ["paged"]
+    
+    # 阅读方向
+    VIEWING_DIRECTION = "left-to-right"
+
     # IIIFStatic 生成器额外生成的缩略图尺寸
     THUMBNAIL_EXTRAS = [
         '/full/90,/0/default.jpg',

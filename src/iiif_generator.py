@@ -8,7 +8,8 @@ import math
 from PIL import Image
 
 
-def _get_iiif_paths(output_path, base_uri, collection_label, issue_number, base_image_uri_prefix=None):
+def _get_iiif_paths(output_path, base_uri, collection_label, issue_number,
+                    base_image_uri_prefix=None):
     """计算所有IIIF相关的路径和URI。"""
     if base_image_uri_prefix is None:
         base_image_uri_prefix = base_uri
@@ -19,7 +20,7 @@ def _get_iiif_paths(output_path, base_uri, collection_label, issue_number, base_
     output_dir = Path(output_path)
     image_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug / PathConfig.IMAGES_DIR_NAME
     manifest_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug
-    
+
     base_image_uri = f"{base_image_uri_prefix}/{collection_slug}/{issue_slug}/{PathConfig.IMAGES_DIR_NAME}"
     manifest_id = f"{base_uri}/{collection_slug}/{issue_slug}/{PathConfig.MANIFEST_FILENAME}"
     manifest_file = manifest_dir / PathConfig.MANIFEST_FILENAME
@@ -31,6 +32,7 @@ def _get_iiif_paths(output_path, base_uri, collection_label, issue_number, base_
         "manifest_id": manifest_id,
         "manifest_file": manifest_file
     }
+
 
 def _generate_image_tiles(images, image_dir, base_image_uri, tile_size):
     """使用IIIFStatic生成图像瓦片。"""
@@ -64,42 +66,48 @@ def _generate_image_tiles(images, image_dir, base_image_uri, tile_size):
             continue
     return True
 
+
 def _create_manifest(manifest_id, label, summary, pdf_path, metadata):
     """创建一个基本的IIIF Manifest对象并填充元数据。"""
     if isinstance(label, str):
         label_dict = {IIIFConfig.LANGUAGE: [label]}
     else:
         label_dict = label
-    
+
     if isinstance(summary, str):
         summary_dict = {IIIFConfig.LANGUAGE: [summary]}
     else:
         summary_dict = summary
 
     manifest = Manifest(id=manifest_id, label=label_dict, summary=summary_dict)
-    manifest.rights = IIIFConfig.LICENSE
-    manifest.add_metadata(label="卷次", value=str(Path(pdf_path).name))
+    manifest.license = IIIFConfig.LICENSE
+    # 去掉.pdf后缀
+    pdf_name = Path(pdf_path).stem
+    manifest.add_metadata(label="卷次", value=pdf_name)
 
     if metadata:
         for item in metadata:
             if isinstance(item, dict):
-                manifest.add_metadata(label=item.get('label', ''), value=item.get('value', ''))
+                manifest.add_metadata(label=item.get('label', ''),
+                                      value=item.get('value', ''))
             elif isinstance(item, (list, tuple)) and len(item) == 2:
                 manifest.add_metadata(label=item[0], value=item[1])
-    
+
     return manifest
 
-def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri, tile_size):
+
+def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri,
+                              tile_size):
     """向Manifest添加Canvases，每个Canvas代表一个图像。"""
     for idx, image_path in enumerate(images):
         image_id = image_path.stem
         print(f"为图像 {image_id} 创建Canvas...")
-        
+
         canvas_id = f"{base_uri}/canvas/{image_id}"
         image_service_id = f"{base_image_uri}/{image_id}"
 
         canvas = manifest.make_canvas(id=canvas_id, label=f"Page {idx + 1}")
-        
+
         # --- 修复取整误差的关键代码 ---
         with Image.open(image_path) as img:
             original_width, original_height = img.size
@@ -107,11 +115,13 @@ def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri, tile_s
         # 检查图像宽度是否大于瓦片尺寸，只有在这种情况下才会发生缩放和取整问题
         if original_width > tile_size:
             # 模拟服务器端（iiif-static）向上取整的行为，计算出瓦片的高度
-            server_tile_height = math.ceil(original_height * tile_size / original_width)
+            server_tile_height = math.ceil(
+                original_height * tile_size / original_width)
             # 根据服务器端瓦片的宽高比，反推出一个修正过的、能让客户端计算正确的Manifest高度
             # 将 math.ceil 改为 math.floor，避免边缘瓦片的404错误
-            manifest_height = math.floor(original_width * server_tile_height / tile_size)
-            
+            manifest_height = math.floor(
+                original_width * server_tile_height / tile_size)
+
             canvas.width = original_width
             canvas.height = int(manifest_height)
         else:
@@ -132,7 +142,7 @@ def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri, tile_s
             type=IIIFConfig.IMAGE_SERVICE_TYPE,
             profile=IIIFConfig.IMAGE_SERVICE_LEVEL
         )
-        
+
         canvas.thumbnail = [{
             "id": f"{image_service_id}/full/90,/0/default.jpg",
             "type": "Image",
@@ -143,6 +153,7 @@ def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri, tile_s
                 "profile": Constants.IIIF_CONFIG["image_service_level"]
             }]
         }]
+
 
 def generate_iiif(
         images, pdf,
@@ -161,24 +172,29 @@ def generate_iiif(
     此函数编排了路径计算、瓦片生成和Manifest构建等步骤。
     """
     # --- 1. 基础配置 ---
-    config.configs['helpers.auto_fields.AutoLang'].auto_lang = IIIFConfig.LANGUAGE
-    
+    config.configs[
+        'helpers.auto_fields.AutoLang'].auto_lang = IIIFConfig.LANGUAGE
+
     if output_path is None:
         output_path = PathConfig.DEFAULT_OUTPUT_DIR
 
     # --- 2. 路径和URI计算 ---
-    paths = _get_iiif_paths(output_path, base_uri, collection_label, issue_number, base_image_uri)
-    
+    paths = _get_iiif_paths(output_path, base_uri, collection_label,
+                            issue_number, base_image_uri)
+
     # --- 3. 生成图像瓦片 ---
     print("开始生成图像瓦片...")
-    if not _generate_image_tiles(images, paths["image_dir"], paths["base_image_uri"], tile_size):
+    if not _generate_image_tiles(images, paths["image_dir"],
+                                 paths["base_image_uri"], tile_size):
         print("错误：图像瓦片生成失败。")
         return None
 
     # --- 4. 创建Manifest并添加内容 ---
     print("开始创建IIIF Manifest...")
-    manifest = _create_manifest(paths["manifest_id"], manifest_label, manifest_summary, pdf, metadata)
-    _add_canvases_to_manifest(manifest, images, base_uri, paths["base_image_uri"], tile_size)
+    manifest = _create_manifest(paths["manifest_id"], manifest_label,
+                                manifest_summary, pdf, metadata)
+    _add_canvases_to_manifest(manifest, images, base_uri,
+                              paths["base_image_uri"], tile_size)
 
     # --- 5. 保存 Manifest 文件 ---
     paths["manifest_dir"].mkdir(parents=True, exist_ok=True)
@@ -190,8 +206,10 @@ def generate_iiif(
     print(f"Manifest saved to: {manifest_file}")
 
     # --- 6. 返回结果 ---
-    if isinstance(manifest.label, dict) and IIIFConfig.LANGUAGE in manifest.label:
-        label_value = manifest.label[IIIFConfig.LANGUAGE][0] if manifest.label[IIIFConfig.LANGUAGE] else ""
+    if isinstance(manifest.label,
+                  dict) and IIIFConfig.LANGUAGE in manifest.label:
+        label_value = manifest.label[IIIFConfig.LANGUAGE][0] if manifest.label[
+            IIIFConfig.LANGUAGE] else ""
     else:
         label_value = str(manifest.label) if manifest.label else ""
 

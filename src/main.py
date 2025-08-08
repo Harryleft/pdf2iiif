@@ -140,11 +140,11 @@ def generate_iiif(
     # summary字段动态生成，与label保持一致
     summary_dict = label_dict
     
-    manifest = Manifest(id=manifest_id, label=label_dict, summary=summary_dict)
+    manifest = Manifest(id=str(manifest_id), label=label_dict, summary=summary_dict)
     
     # 添加rights字段到manifest根级别
     manifest.rights = IIIFConfig.RIGHTS
-    manifest.add_metadata(label="Generated from", value=str(Path(pdf).name))
+    manifest.add_metadata(label="卷次", value=str(Path(pdf).name))
 
     # 添加用户自定义元数据
     if metadata:
@@ -204,16 +204,16 @@ def generate_iiif(
         )
         
         # 为Canvas添加缩略图配置
-        # canvas.thumbnail = [{
-        #     "id": f"{image_service_id}/full/90,/0/default.jpg",
-        #     "type": "Image",
-        #     "format": "image/jpeg",
-        #     "service": [{
-        #         "id": image_service_id,
-        #         "type": Constants.IIIF_CONFIG["image_service_type"],
-        #         "profile": Constants.IIIF_CONFIG["image_service_level"]
-        #     }]
-        # }]
+        canvas.thumbnail = [{
+            "id": f"{image_service_id}/full/90,/0/default.jpg",
+            "type": "Image",
+            "format": "image/jpeg",
+            "service": [{
+                "id": image_service_id,
+                "type": Constants.IIIF_CONFIG["image_service_type"],
+                "profile": Constants.IIIF_CONFIG["image_service_level"]
+            }]
+        }]
 
     # --- 5. 保存 Manifest 文件 ---
     # Manifest的保存路径直接在期刊目录下
@@ -234,7 +234,7 @@ def generate_iiif(
         label_value = str(manifest.label) if manifest.label else ""
 
     return {
-        "id": manifest.id,
+        "id": str(manifest.id),
         "label": label_value
     }
 

@@ -5,7 +5,7 @@ from tkinter import messagebox
 import time
 
 # 导入原有的功能函数
-from main import extract_images_from_pdf, generate_iiif, ensure_dirs, update_output_paths, update_newspaper_collection, to_pinyin
+from main import extract_images_from_pdf, generate_iiif, update_newspaper_collection, to_pinyin
 
 
 class Converter:
@@ -76,12 +76,9 @@ class Converter:
             # 开始记录日志
             self.logger.start_logging(self.config)
 
-            # 更新输出路径
-            update_output_paths(self.config.output_dir.get())
 
-            # 确保输出目录存在
-            self.logger.log_message("创建输出目录...")
-            ensure_dirs()
+
+
 
             # 提取图像
             self.logger.log_message("从PDF提取图像...")
@@ -195,8 +192,7 @@ class Converter:
                 self.ui_builder.root.after(0, lambda: messagebox.showinfo("批处理完成", "所有PDF文件均已处理，无需重新转换。"))
                 return
             
-            # 更新输出路径
-            update_output_paths(self.config.output_dir.get())
+
             
             # 确保输出目录存在
             self.logger.log_message("创建输出目录...")

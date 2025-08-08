@@ -284,7 +284,8 @@
                 uvContainer.innerHTML = '<div class="uv" id="uv"></div>';
                 
                 // 使用URLAdaptor创建数据
-                const urlAdaptor = new UV.URLAdaptor();
+                const urlAdaptor = new UV.IIIFURLAdapter(true);
+
                 const data = urlAdaptor.getInitialData({
                     manifest: manifestId,
                     embedded: true
@@ -292,6 +293,7 @@
                 
                 // 使用正确的UV初始化方法
                 uvInstance = UV.init('uv', data);
+                urlAdaptor.bindTo(uvInstance);
                 
                 console.log('成功加载期刊:', title, manifestId);
                 

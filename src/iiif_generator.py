@@ -4,6 +4,8 @@ from iiif import IIIFStatic
 from iiif_prezi3 import Manifest, config
 from config import Constants, PathConfig, IIIFConfig
 from utils import to_pinyin
+import math
+from PIL import Image
 
 
 def _get_iiif_paths(output_path, base_uri, collection_label, issue_number, base_image_uri_prefix=None):
@@ -87,7 +89,7 @@ def _create_manifest(manifest_id, label, summary, pdf_path, metadata):
     
     return manifest
 
-def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri):
+def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri, tile_size):
     """向Manifest添加Canvases，每个Canvas代表一个图像。"""
     for idx, image_path in enumerate(images):
         image_id = image_path.stem
@@ -97,7 +99,26 @@ def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri):
         image_service_id = f"{base_image_uri}/{image_id}"
 
         canvas = manifest.make_canvas(id=canvas_id, label=f"Page {idx + 1}")
-        canvas.set_hwd_from_file(str(image_path))
+        
+        # --- 修复取整误差的关键代码 ---
+        with Image.open(image_path) as img:
+            original_width, original_height = img.size
+
+        # 检查图像宽度是否大于瓦片尺寸，只有在这种情况下才会发生缩放和取整问题
+        if original_width > tile_size:
+            # 模拟服务器端（iiif-static）向上取整的行为，计算出瓦片的高度
+            server_tile_height = math.ceil(original_height * tile_size / original_width)
+            # 根据服务器端瓦片的宽高比，反推出一个修正过的、能让客户端计算正确的Manifest高度
+            # 将 math.ceil 改为 math.floor，避免边缘瓦片的404错误
+            manifest_height = math.floor(original_width * server_tile_height / tile_size)
+            
+            canvas.width = original_width
+            canvas.height = int(manifest_height)
+        else:
+            # 如果图像本身就小于瓦片尺寸，则不存在缩放问题，直接使用原始尺寸
+            canvas.width = original_width
+            canvas.height = original_height
+        # --- 修复结束 ---
 
         anno_page = canvas.add_image(
             image_url=f"{image_service_id}/full/max/0/default.jpg",
@@ -157,7 +178,7 @@ def generate_iiif(
     # --- 4. 创建Manifest并添加内容 ---
     print("开始创建IIIF Manifest...")
     manifest = _create_manifest(paths["manifest_id"], manifest_label, manifest_summary, pdf, metadata)
-    _add_canvases_to_manifest(manifest, images, base_uri, paths["base_image_uri"])
+    _add_canvases_to_manifest(manifest, images, base_uri, paths["base_image_uri"], tile_size)
 
     # --- 5. 保存 Manifest 文件 ---
     paths["manifest_dir"].mkdir(parents=True, exist_ok=True)

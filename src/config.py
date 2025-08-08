@@ -3,6 +3,40 @@ from pathlib import Path
 import os
 
 
+class PathConfig:
+
+    IIIF_DIR_NAME = "iiif"
+    IMAGES_DIR_NAME = "images"
+    COLLECTION_FILENAME = "collection.json"
+    MANIFEST_FILENAME = "manifest.json"
+
+
+class IIIFConfig:
+    # IIIF Presentation API 版本
+    API_VERSION = "3.0"
+
+    # 默认语言
+    LANGUAGE = "zh"
+
+    # 默认权限/许可信息
+    RIGHTS = "http://rightsstatements.org/vocab/CNE/1.0/"
+
+    # 图像服务类型和级别
+    IMAGE_SERVICE_TYPE = "ImageService3"
+    IMAGE_SERVICE_LEVEL = "level0"
+
+    # 默认的Manifest标签和摘要
+    DEFAULT_MANIFEST_LABEL = "PDF转换的IIIF清单"
+    DEFAULT_MANIFEST_SUMMARY = "由PDF生成的IIIF清单"
+
+    # IIIFStatic 生成器额外生成的缩略图尺寸
+    THUMBNAIL_EXTRAS = [
+        '/full/90,/0/default.jpg',
+        '/full/200,/0/default.jpg',
+        '/full/80,100/0/default.jpg'
+    ]
+
+
 class Constants:
     """存储应用程序中使用的常量"""
     # UI相关常量
@@ -27,24 +61,21 @@ class Constants:
         """根据环境变量获取基础URI"""
         env = os.getenv('IIIF_ENV', 'development')  # 默认为生产环境
         if env.lower() == 'development':
-            return "http://localhost:8000/iiif"
+            return f"http://localhost:8000/{PathConfig.IIIF_DIR_NAME}"
         else:
-            return "https://harryleft.github.io/iiif"
-    
+            return f"https://harryleft.github.io/{PathConfig.IIIF_DIR_NAME}"
+
     @staticmethod
     def get_base_image_uri():
         """根据环境变量获取图像基础URI"""
-        env = os.getenv('IIIF_ENV', 'development')  # 默认为生产环境
-        if env.lower() == 'development':
-            return "http://localhost:8000/iiif"
-        else:
-            return "https://harryleft.github.io/iiif"
+        # 通常，图像基础URI与IIIF基础URI相同
+        return Constants.get_base_uri()
     
     # 保持向后兼容的默认值
     DEFAULT_BASE_URI = get_base_uri.__func__()
     DEFAULT_BASE_IMAGE_URI = get_base_image_uri.__func__()
-    DEFAULT_MANIFEST_LABEL = "PDF转换的IIIF清单"
-    DEFAULT_MANIFEST_SUMMARY = "由PDF生成的IIIF清单"
+    DEFAULT_MANIFEST_LABEL = IIIFConfig.DEFAULT_MANIFEST_LABEL
+    DEFAULT_MANIFEST_SUMMARY = IIIFConfig.DEFAULT_MANIFEST_SUMMARY
     
     # 图像处理相关
     TILE_SIZE_OPTIONS = [256, 512, 1024]

@@ -8,16 +8,10 @@ from pathlib import Path
 from pypinyin import pinyin, Style
 from iiif import IIIFStatic
 from iiif_prezi3 import Manifest, Collection, config, KeyValueString
-from config import Constants
+from config import Constants, PathConfig, IIIFConfig
 
 
-# 默认路径，可以被GUI动态修改
-manifest_path = Path(f"{Constants.DEFAULT_OUTPUT_DIR}/iiif")
 
-
-def ensure_dirs():
-    """Construct output dirs"""
-    manifest_path.mkdir(parents=True, exist_ok=True)
 
 
 def extract_images_from_pdf(pdf_path):
@@ -69,9 +63,9 @@ def generate_iiif(
         output_path=None,
         tile_size=Constants.DEFAULT_TILE_SIZE
 ):
-    # 如果未指定输出路径，则使用全局变量中的路径
+    # 如果未指定输出路径，则使用默认输出目录
     if output_path is None:
-        output_path = str(manifest_path.parent)
+        output_path = PathConfig.DEFAULT_OUTPUT_DIR
     """
     使用 iiif-prezi3 生成 IIIF v3 Manifest，并集成 IIIFStatic 进行静态瓦片生成。
 
@@ -91,7 +85,7 @@ def generate_iiif(
     """
     # --- 1. 基础配置 ---
     # 为 iiif-prezi3 设置默认语言
-    config.configs['helpers.auto_fields.AutoLang'].auto_lang = Constants.IIIF_CONFIG["language"]
+        config.configs['helpers.auto_fields.AutoLang'].auto_lang = IIIFConfig.LANGUAGE
 
     # --- 1. 路径和URI配置 ---
     # 将报刊名称和期号转换为路径和URI安全的形式
@@ -101,13 +95,13 @@ def generate_iiif(
     # 设置输出目录
     output_dir = Path(output_path)
     # 图片将保存到特定于期刊和期号的目录中
-    image_dir = output_dir / "iiif" / collection_slug / issue_slug / "images"
+    image_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug / PathConfig.IMAGES_DIR_NAME
     # Manifest将保存到特定于期刊和期号的目录中
-    manifest_dir = output_dir / "iiif" / collection_slug / issue_slug
+    manifest_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug
     image_dir.mkdir(parents=True, exist_ok=True)
 
     # 更新基础URI以包含报刊和期号，确保唯一性
-    base_image_uri = f"{base_image_uri}/{collection_slug}/{issue_slug}/images"
+    base_image_uri = f"{base_image_uri}/{collection_slug}/{issue_slug}/{PathConfig.IMAGES_DIR_NAME}"
 
     # --- 2. 配置 IIIFStatic 瓦片生成器 ---
     # 这是处理图像的部分
@@ -116,10 +110,8 @@ def generate_iiif(
             dst=str(image_dir), # 图片保存的物理路径
             prefix=base_image_uri, # 图片服务的URI前缀
             tilesize=tile_size,
-            api_version="3.0",
-            extras=['/full/90,/0/default.jpg',
-                    '/full/200,/0/default.jpg',
-                    '/full/80,100/0/default.jpg']
+            api_version=IIIFConfig.API_VERSION,
+            extras=IIIFConfig.THUMBNAIL_EXTRAS
         )
     except Exception as e:
         print(f"创建 IIIFStatic 时出错: {e}")
@@ -128,12 +120,18 @@ def generate_iiif(
     # --- 3. 创建 IIIF Presentation 3 Manifest ---
     # 这是处理元数据和结构的部分
     # --- 3. 创建 IIIF Presentation 3 Manifest ---
-    # 使用简化的路径结构，不包含UUID
-    manifest_id = f"{base_uri}/{collection_slug}/{issue_slug}/manifest.json"
+    # 根据PDF内容生成稳定的UUID作为Manifest ID
+    hasher = hashlib.sha256()
+    with open(pdf, 'rb') as f:
+        buf = f.read()
+        hasher.update(buf)
+    manifest_id = uuid.uuid5(uuid.NAMESPACE_URL, hasher.hexdigest())
+    
+    manifest_path = f"{base_uri}/{collection_slug}/{issue_slug}/{PathConfig.MANIFEST_FILENAME}"
 
     # 确保label格式符合IIIF v3规范：应该是字典格式
     if isinstance(manifest_label, str):
-        label_dict = {Constants.IIIF_CONFIG["language"]: [manifest_label]}
+        label_dict = {IIIFConfig.LANGUAGE: [manifest_label]}
     else:
         label_dict = manifest_label
     
@@ -143,7 +141,7 @@ def generate_iiif(
     manifest = Manifest(id=manifest_id, label=label_dict, summary=summary_dict)
     
     # 添加rights字段到manifest根级别
-    manifest.rights = Constants.IIIF_CONFIG["rights"]
+    manifest.rights = IIIFConfig.RIGHTS
     manifest.add_metadata(label="Generated from", value=str(Path(pdf).name))
 
     # 添加用户自定义元数据
@@ -199,8 +197,8 @@ def generate_iiif(
         image_body = anno_page.items[0].body
         image_body.make_service(
             id=image_service_id,
-            type=Constants.IIIF_CONFIG["image_service_type"],
-            profile=Constants.IIIF_CONFIG["image_service_level"]  # level0 是最基础、最通用的配置
+            type=IIIFConfig.IMAGE_SERVICE_TYPE,
+            profile=IIIFConfig.IMAGE_SERVICE_LEVEL  # level0 是最基础、最通用的配置
         )
         
         # 为Canvas添加缩略图配置
@@ -218,7 +216,7 @@ def generate_iiif(
     # --- 5. 保存 Manifest 文件 ---
     # Manifest的保存路径直接在期刊目录下
     manifest_dir.mkdir(parents=True, exist_ok=True)
-    manifest_file = manifest_dir / "manifest.json"
+    manifest_file = manifest_dir / PathConfig.MANIFEST_FILENAME
 
     with open(manifest_file, "w", encoding="utf-8") as f:
         f.write(manifest.json(indent=2))
@@ -228,8 +226,8 @@ def generate_iiif(
 
     # 返回manifest的ID和label，用于更新集合
     # 从字典格式的label中提取字符串值
-    if isinstance(manifest.label, dict) and Constants.IIIF_CONFIG["language"] in manifest.label:
-        label_value = manifest.label[Constants.IIIF_CONFIG["language"]][0] if manifest.label[Constants.IIIF_CONFIG["language"]] else ""
+    if isinstance(manifest.label, dict) and IIIFConfig.LANGUAGE in manifest.label:
+        label_value = manifest.label[IIIFConfig.LANGUAGE][0] if manifest.label[IIIFConfig.LANGUAGE] else ""
     else:
         label_value = str(manifest.label) if manifest.label else ""
 
@@ -239,11 +237,7 @@ def generate_iiif(
     }
 
 
-def update_output_paths(output_dir):
-    """更新输出路径"""
-    global manifest_path
-    output_base = Path(output_dir)
-    manifest_path = output_base / "iiif"
+
 
 
 def to_pinyin(text):
@@ -253,7 +247,7 @@ def to_pinyin(text):
 def update_newspaper_collection(collection_path, collection_label, manifest_info, base_uri):
     """更新报纸的顶层Collection，添加新的Manifest。"""
     collection_slug = to_pinyin(collection_label)
-    collection_id = f"{base_uri}/{collection_slug}/collection.json"
+    collection_id = f"{base_uri}/{collection_slug}/{PathConfig.COLLECTION_FILENAME}"
     
     # 调试信息：打印输入参数
     print(f"DEBUG: collection_path = {collection_path}")
@@ -301,7 +295,7 @@ def update_newspaper_collection(collection_path, collection_label, manifest_info
             # 确保label格式符合IIIF v3规范
             label_value = manifest_info["label"]
             if isinstance(label_value, str):
-                label_dict = {Constants.IIIF_CONFIG["language"]: [label_value]}
+                label_dict = {IIIFConfig.LANGUAGE: [label_value]}
             else:
                 label_dict = label_value
             
@@ -328,8 +322,8 @@ def update_newspaper_collection(collection_path, collection_label, manifest_info
 
 def update_top_level_collection(output_dir, base_uri, newspaper_label):
     """创建或更新顶级集合，指向各个报刊的子集合"""
-    top_level_collection_file = Path(output_dir) / "iiif" / "collection.json"
-    top_level_collection_id = f"{base_uri}/collection.json"
+    top_level_collection_file = Path(output_dir) / PathConfig.IIIF_DIR_NAME / PathConfig.COLLECTION_FILENAME
+    top_level_collection_id = f"{base_uri}/{PathConfig.COLLECTION_FILENAME}"
 
     if top_level_collection_file.exists():
         with open(top_level_collection_file, 'r', encoding='utf-8') as f:
@@ -338,7 +332,7 @@ def update_top_level_collection(output_dir, base_uri, newspaper_label):
         top_collection = Collection(id=top_level_collection_id, label="所有报刊的集合")
 
     newspaper_slug = to_pinyin(newspaper_label)
-    newspaper_collection_id = f"{base_uri}/{newspaper_slug}/collection.json"
+    newspaper_collection_id = f"{base_uri}/{newspaper_slug}/{PathConfig.COLLECTION_FILENAME}"
 
     # 检查子集合是否已存在
     if not any(hasattr(item, 'id') and item.id == newspaper_collection_id for item in top_collection.items):
@@ -365,8 +359,7 @@ def main():
         sys.exit(1)
 
     print("开始处理...")
-    # 在 generate_iiif 中处理目录创建
-    # ensure_dirs()
+
 
     print("从PDF提取图像...")
     images = extract_images_from_pdf(pdf_file)
@@ -390,7 +383,7 @@ def main():
     if manifest_info:
         print("更新报纸集合...")
         collection_slug = to_pinyin(collection_label)
-        collection_path = Path(Constants.DEFAULT_OUTPUT_DIR) / "iiif" / collection_slug / "collection.json"
+        collection_path = Path(PathConfig.DEFAULT_OUTPUT_DIR) / PathConfig.IIIF_DIR_NAME / collection_slug / PathConfig.COLLECTION_FILENAME
         update_newspaper_collection(collection_path, collection_label, manifest_info, Constants.get_base_uri())
         
         print("更新顶级集合...")

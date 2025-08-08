@@ -118,7 +118,8 @@ def generate_iiif(
             tilesize=tile_size,
             api_version="3.0",
             extras=['/full/90,/0/default.jpg',
-                    '/full/200,/0/default.jpg']
+                    '/full/200,/0/default.jpg',
+                    '/full/80,100/0/default.jpg']
         )
     except Exception as e:
         print(f"创建 IIIFStatic 时出错: {e}")
@@ -127,14 +128,8 @@ def generate_iiif(
     # --- 3. 创建 IIIF Presentation 3 Manifest ---
     # 这是处理元数据和结构的部分
     # --- 3. 创建 IIIF Presentation 3 Manifest ---
-    # 根据PDF内容生成稳定的UUID作为Manifest ID
-    hasher = hashlib.sha256()
-    with open(pdf, 'rb') as f:
-        buf = f.read()
-        hasher.update(buf)
-    manifest_uuid = uuid.uuid5(uuid.NAMESPACE_URL, hasher.hexdigest())
-    
-    manifest_id = f"{base_uri}/{collection_slug}/{issue_slug}/{manifest_uuid}/manifest.json"
+    # 使用简化的路径结构，不包含UUID
+    manifest_id = f"{base_uri}/{collection_slug}/{issue_slug}/manifest.json"
 
     # 确保label格式符合IIIF v3规范：应该是字典格式
     if isinstance(manifest_label, str):
@@ -209,22 +204,21 @@ def generate_iiif(
         )
         
         # 为Canvas添加缩略图配置
-        canvas.thumbnail = [{
-            "id": f"{image_service_id}/full/80,100/0/default.jpg",
-            "type": "Image",
-            "format": "image/jpeg",
-            "service": [{
-                "id": image_service_id,
-                "type": Constants.IIIF_CONFIG["image_service_type"],
-                "profile": Constants.IIIF_CONFIG["image_service_level"]
-            }]
-        }]
+        # canvas.thumbnail = [{
+        #     "id": f"{image_service_id}/full/90,/0/default.jpg",
+        #     "type": "Image",
+        #     "format": "image/jpeg",
+        #     "service": [{
+        #         "id": image_service_id,
+        #         "type": Constants.IIIF_CONFIG["image_service_type"],
+        #         "profile": Constants.IIIF_CONFIG["image_service_level"]
+        #     }]
+        # }]
 
     # --- 5. 保存 Manifest 文件 ---
-    # Manifest的保存路径现在由manifest_dir和UUID共同决定
-    manifest_dir_path = manifest_dir / str(manifest_uuid)
-    manifest_dir_path.mkdir(parents=True, exist_ok=True)
-    manifest_file = manifest_dir_path / "manifest.json"
+    # Manifest的保存路径直接在期刊目录下
+    manifest_dir.mkdir(parents=True, exist_ok=True)
+    manifest_file = manifest_dir / "manifest.json"
 
     with open(manifest_file, "w", encoding="utf-8") as f:
         f.write(manifest.json(indent=2))
@@ -382,7 +376,7 @@ def main():
         sys.exit(1)
 
     print("生成IIIF清单...")
-    generate_iiif(
+    manifest_info = generate_iiif(
         images=images,
         pdf=pdf_file,
         collection_label=collection_label,
@@ -391,6 +385,16 @@ def main():
         base_uri=Constants.get_base_uri(),
         base_image_uri=Constants.get_base_image_uri()
     )
+
+    # 更新报纸Collection
+    if manifest_info:
+        print("更新报纸集合...")
+        collection_slug = to_pinyin(collection_label)
+        collection_path = Path(Constants.DEFAULT_OUTPUT_DIR) / "iiif" / collection_slug / "collection.json"
+        update_newspaper_collection(collection_path, collection_label, manifest_info, Constants.get_base_uri())
+        
+        print("更新顶级集合...")
+        update_top_level_collection(Constants.DEFAULT_OUTPUT_DIR, Constants.get_base_uri(), collection_label)
 
     print("完成!")
     print(f"输出文件位于: {Path('output').absolute()}")

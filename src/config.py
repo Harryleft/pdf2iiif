@@ -32,8 +32,7 @@ class IIIFConfig:
     # IIIFStatic 生成器额外生成的缩略图尺寸
     THUMBNAIL_EXTRAS = [
         '/full/90,/0/default.jpg',
-        '/full/200,/0/default.jpg',
-        '/full/80,100/0/default.jpg'
+        '/full/200,/0/default.jpg'
     ]
 
 
@@ -65,15 +64,10 @@ class Constants:
         else:
             return f"https://harryleft.github.io/{PathConfig.IIIF_DIR_NAME}"
 
-    @staticmethod
-    def get_base_image_uri():
-        """根据环境变量获取图像基础URI"""
-        # 通常，图像基础URI与IIIF基础URI相同
-        return Constants.get_base_uri()
+
     
     # 保持向后兼容的默认值
     DEFAULT_BASE_URI = get_base_uri.__func__()
-    DEFAULT_BASE_IMAGE_URI = get_base_image_uri.__func__()
     DEFAULT_MANIFEST_LABEL = IIIFConfig.DEFAULT_MANIFEST_LABEL
     DEFAULT_MANIFEST_SUMMARY = IIIFConfig.DEFAULT_MANIFEST_SUMMARY
     
@@ -121,7 +115,7 @@ class AppConfig:
         self.pdf_path = tk.StringVar()
         self.output_dir = tk.StringVar(value=Constants.DEFAULT_OUTPUT_DIR)
         self.base_uri = tk.StringVar(value=Constants.get_base_uri())
-        self.base_image_uri = tk.StringVar(value=Constants.get_base_image_uri())
+        self.base_image_uri = tk.StringVar(value=Constants.get_base_uri())
         self.manifest_label = tk.StringVar(value=Constants.DEFAULT_MANIFEST_LABEL)
         self.manifest_summary = tk.StringVar(value=Constants.DEFAULT_MANIFEST_SUMMARY)
         self.collection_label = tk.StringVar()
@@ -144,7 +138,7 @@ class AppConfig:
         self.pdf_path.set("")
         self.output_dir.set(Constants.DEFAULT_OUTPUT_DIR)
         self.base_uri.set(Constants.get_base_uri())
-        self.base_image_uri.set(Constants.get_base_image_uri())
+        self.base_image_uri.set(Constants.get_base_uri())
         self.manifest_label.set(Constants.DEFAULT_MANIFEST_LABEL)
         self.manifest_summary.set(Constants.DEFAULT_MANIFEST_SUMMARY)
         self.collection_label.set("")

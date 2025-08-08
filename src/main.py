@@ -59,13 +59,15 @@ def generate_iiif(
         manifest_label=Constants.DEFAULT_MANIFEST_LABEL,
         manifest_summary=Constants.DEFAULT_MANIFEST_SUMMARY,
         base_uri=Constants.DEFAULT_BASE_URI,
-        base_image_uri=Constants.DEFAULT_BASE_IMAGE_URI,
+        base_image_uri=None,
         output_path=None,
         tile_size=Constants.DEFAULT_TILE_SIZE
 ):
     # 如果未指定输出路径，则使用默认输出目录
     if output_path is None:
         output_path = PathConfig.DEFAULT_OUTPUT_DIR
+    if base_image_uri is None:
+        base_image_uri = base_uri
     """
     使用 iiif-prezi3 生成 IIIF v3 Manifest，并集成 IIIFStatic 进行静态瓦片生成。
 
@@ -85,7 +87,7 @@ def generate_iiif(
     """
     # --- 1. 基础配置 ---
     # 为 iiif-prezi3 设置默认语言
-        config.configs['helpers.auto_fields.AutoLang'].auto_lang = IIIFConfig.LANGUAGE
+    config.configs['helpers.auto_fields.AutoLang'].auto_lang = IIIFConfig.LANGUAGE
 
     # --- 1. 路径和URI配置 ---
     # 将报刊名称和期号转换为路径和URI安全的形式
@@ -376,7 +378,7 @@ def main():
         issue_number=issue_number,
         metadata=[],
         base_uri=Constants.get_base_uri(),
-        base_image_uri=Constants.get_base_image_uri()
+        base_image_uri=Constants.get_base_uri()
     )
 
     # 更新报纸Collection

@@ -226,105 +226,87 @@ def to_pinyin(text):
     """将文本转换为拼音字符串，用作URL slug"""
     return ''.join(item[0] for item in pinyin(text, style=Style.NORMAL))
 
+def _update_collection(collection_path, collection_id, collection_label, item_to_add):
+    """
+    通用函数，用于加载、更新和保存IIIF Collection。
+
+    - 如果Collection文件存在，则加载它。如果文件无效，则重新初始化。
+    - 如果文件不存在，则创建一个新的Collection。
+    - 检查提供的 `item_to_add` 是否已存在于Collection中（基于ID）。
+    - 如果不存在，则将其添加到Collection中。
+    - 将更新后的Collection保存回文件。
+
+    :param collection_path: Collection文件的路径 (Path object)。
+    :param collection_id: Collection的ID。
+    :param collection_label: Collection的标签。
+    :param item_to_add: 要添加到Collection中的IIIF Prezi3对象 (Manifest or Collection)。
+    """
+    try:
+        if collection_path.exists():
+            with open(collection_path, "r", encoding="utf-8") as f:
+                collection_data = json.load(f)
+                if 'id' not in collection_data or 'type' not in collection_data or collection_data['type'] != 'Collection':
+                    print(f"警告: {collection_path} 不是一个有效的Collection。将重新初始化。")
+                    collection = Collection(id=collection_id, label=collection_label)
+                else:
+                    collection = Collection.parse_obj(collection_data)
+        else:
+            collection = Collection(id=collection_id, label=collection_label)
+
+        item_exists = any(hasattr(item, 'id') and item.id == item_to_add.id for item in collection.items)
+
+        if not item_exists:
+            collection.add_item(item_to_add)
+            item_label = getattr(item_to_add.label, 'value', item_to_add.label)
+            coll_label = getattr(collection.label, 'value', collection.label)
+            print(f"已将项目 '{item_label}' 添加到集合 '{coll_label}'")
+        else:
+            print(f"项目 {item_to_add.id} 已存在于集合 {collection.id} 中")
+
+        collection_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(collection_path, "w", encoding="utf-8") as f:
+            f.write(collection.json(indent=2))
+        print(f"已更新集合: {collection_path}")
+
+    except Exception as e:
+        print(f"更新集合 {collection_id} 时出错: {e}")
+        import traceback
+        traceback.print_exc()
+
+
 def update_newspaper_collection(collection_path, collection_label, manifest_info, base_uri):
     """更新报纸的顶层Collection，添加新的Manifest。"""
     collection_slug = to_pinyin(collection_label)
     collection_id = f"{base_uri}/{collection_slug}/{PathConfig.COLLECTION_FILENAME}"
+
+    label_value = manifest_info["label"]
+    label_dict = {IIIFConfig.LANGUAGE: [label_value]} if isinstance(label_value, str) else label_value
+
+    manifest_ref = Manifest(id=manifest_info["id"], label=label_dict)
     
-    # 调试信息：打印输入参数
-    print(f"DEBUG: collection_path = {collection_path}")
-    print(f"DEBUG: collection_label = {collection_label}")
-    print(f"DEBUG: manifest_info = {manifest_info}")
-    print(f"DEBUG: manifest_info type = {type(manifest_info)}")
-    if isinstance(manifest_info, dict):
-        for key, value in manifest_info.items():
-            print(f"DEBUG: manifest_info['{key}'] = {value} (type: {type(value)})")
-    print(f"DEBUG: base_uri = {base_uri}")
-
-    if collection_path.exists():
-        with open(collection_path, "r", encoding="utf-8") as f:
-            try:
-                collection_data = json.load(f)
-                print(f"DEBUG: Loaded collection_data = {collection_data}")
-                # 确保从JSON加载的数据是有效的Collection结构
-                if 'id' not in collection_data or 'type' not in collection_data or collection_data['type'] != 'Collection':
-                    print(f"Warning: {collection_path} is not a valid Collection. Re-initializing.")
-                    collection = Collection(id=collection_id, label=collection_label)
-                else:
-                    collection = Collection(**collection_data)
-                    print(f"DEBUG: Created Collection from existing data")
-            except json.JSONDecodeError:
-                print(f"Warning: Could not decode JSON from {collection_path}. Re-initializing.")
-                collection = Collection(id=collection_id, label=collection_label)
-    else:
-        print(f"DEBUG: Creating new Collection")
-        collection = Collection(id=collection_id, label=collection_label)
-
-    # 检查Manifest是否已存在
-    print(f"DEBUG: collection.items = {collection.items}")
-    print(f"DEBUG: collection.items type = {type(collection.items)}")
-    
-    manifest_exists = any(hasattr(item, 'id') and item.id == manifest_info["id"] for item in collection.items)
-    print(f"DEBUG: manifest_exists = {manifest_exists}")
-
-    if not manifest_exists:
-        # 创建一个Manifest引用对象并添加到Collection中
-        print(f"DEBUG: Creating Manifest reference with id={manifest_info['id']}, label={manifest_info['label']}")
-        print(f"DEBUG: manifest_info['id'] type = {type(manifest_info['id'])}")
-        print(f"DEBUG: manifest_info['label'] type = {type(manifest_info['label'])}")
-        
-        try:
-            # 确保label格式符合IIIF v3规范
-            label_value = manifest_info["label"]
-            if isinstance(label_value, str):
-                label_dict = {IIIFConfig.LANGUAGE: [label_value]}
-            else:
-                label_dict = label_value
-            
-            manifest_ref = Manifest(id=manifest_info["id"], label=label_dict)
-            print(f"DEBUG: Created manifest_ref = {manifest_ref}")
-            print(f"DEBUG: manifest_ref.id = {manifest_ref.id}")
-            print(f"DEBUG: manifest_ref.label = {manifest_ref.label}")
-            
-            collection.add_item(manifest_ref)
-            print(f"Added manifest {manifest_info['id']} to collection {collection.id}")
-        except Exception as e:
-            print(f"ERROR: Failed to create or add manifest reference: {e}")
-            print(f"ERROR: Exception type: {type(e)}")
-            import traceback
-            traceback.print_exc()
-            raise
-    else:
-        print(f"Manifest {manifest_info['id']} already in collection {collection.id}")
-
-    # 确保集合的保存目录存在
-    collection_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(collection_path, "w", encoding="utf-8") as f:
-        f.write(collection.json(indent=2))
+    _update_collection(
+        collection_path=collection_path,
+        collection_id=collection_id,
+        collection_label=collection_label,
+        item_to_add=manifest_ref
+    )
 
 def update_top_level_collection(output_dir, base_uri, newspaper_label):
     """创建或更新顶级集合，指向各个报刊的子集合"""
     top_level_collection_file = Path(output_dir) / PathConfig.IIIF_DIR_NAME / PathConfig.COLLECTION_FILENAME
     top_level_collection_id = f"{base_uri}/{PathConfig.COLLECTION_FILENAME}"
-
-    if top_level_collection_file.exists():
-        with open(top_level_collection_file, 'r', encoding='utf-8') as f:
-            top_collection = Collection.parse_raw(f.read())
-    else:
-        top_collection = Collection(id=top_level_collection_id, label="所有报刊的集合")
-
+    
     newspaper_slug = to_pinyin(newspaper_label)
     newspaper_collection_id = f"{base_uri}/{newspaper_slug}/{PathConfig.COLLECTION_FILENAME}"
+    
+    sub_collection_ref = Collection(id=newspaper_collection_id, label=newspaper_label)
 
-    # 检查子集合是否已存在
-    if not any(hasattr(item, 'id') and item.id == newspaper_collection_id for item in top_collection.items):
-        # 创建一个子集合的引用并添加到顶级集合中
-        sub_collection_ref = Collection(id=newspaper_collection_id, label=newspaper_label)
-        top_collection.add_item(sub_collection_ref)
-
-    with open(top_level_collection_file, 'w', encoding='utf-8') as f:
-        f.write(top_collection.json(indent=2))
-    print(f"已更新顶级集合: {top_level_collection_file}")
+    _update_collection(
+        collection_path=top_level_collection_file,
+        collection_id=top_level_collection_id,
+        collection_label="所有报刊的集合",
+        item_to_add=sub_collection_ref
+    )
 
 def main():
     """主函数，支持命令行参数"""

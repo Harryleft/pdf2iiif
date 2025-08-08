@@ -127,9 +127,15 @@ def generate_iiif(
     with open(pdf, 'rb') as f:
         buf = f.read()
         hasher.update(buf)
-    manifest_id = uuid.uuid5(uuid.NAMESPACE_URL, hasher.hexdigest())
-    
-    manifest_path = f"{base_uri}/{collection_slug}/{issue_slug}/{PathConfig.MANIFEST_FILENAME}"
+    # 根据PDF内容生成稳定的UUID，但这不直接用作ID，而是用于确保唯一性
+    hasher = hashlib.sha256()
+    with open(pdf, 'rb') as f:
+        buf = f.read()
+        hasher.update(buf)
+    # manifest_id_uuid = uuid.uuid5(uuid.NAMESPACE_URL, hasher.hexdigest())
+
+    # Manifest的ID必须是一个完整的、可解析的URI
+    manifest_id = f"{base_uri}/{collection_slug}/{issue_slug}/{PathConfig.MANIFEST_FILENAME}"
 
     # 确保label格式符合IIIF v3规范：应该是字典格式
     if isinstance(manifest_label, str):
@@ -140,7 +146,7 @@ def generate_iiif(
     # summary字段动态生成，与label保持一致
     summary_dict = label_dict
     
-    manifest = Manifest(id=str(manifest_id), label=label_dict, summary=summary_dict)
+    manifest = Manifest(id=manifest_id, label=label_dict, summary=summary_dict)
     
     # 添加rights字段到manifest根级别
     manifest.rights = IIIFConfig.RIGHTS
@@ -234,7 +240,7 @@ def generate_iiif(
         label_value = str(manifest.label) if manifest.label else ""
 
     return {
-        "id": str(manifest.id),
+        "id": manifest.id,
         "label": label_value
     }
 

@@ -4,39 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>生活周刊 - IIIF数字化期刊浏览</title>
-
-  <!-- UV 样式 -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/universalviewer@4.2.1/dist/uv.css"/>
-
   <style>
     body{margin:0;padding:0;font-family:'Microsoft YaHei',Arial,sans-serif;background:#f5f5f5}
     .header{background:#2c3e50;color:#fff;padding:20px;text-align:center;box-shadow:0 2px 4px rgba(0,0,0,.1)}
-    .header h1{margin:0;font-weight:300}
     .container{max-width:1200px;margin:0 auto;padding:20px}
     .info-panel{background:#fff;border-radius:8px;padding:20px;margin-bottom:20px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
-    .info-panel h2{color:#2c3e50;margin:0 0 10px;border-bottom:2px solid #3498db;padding-bottom:10px}
-    .instructions{background:#e8f4fd;border-left:4px solid #3498db;padding:15px;margin:15px 0;border-radius:0 4px 4px 0}
-    .catalog-item{background:#fff;border:1px solid #ddd;border-radius:4px;padding:15px;margin:10px 0;cursor:pointer;transition:all .3s}
-    .catalog-item:hover{background:#f8f9fa;border-color:#3498db;box-shadow:0 2px 4px rgba(0,0,0,.1)}
+    .catalog-item{background:#fff;border:1px solid #ddd;border-radius:4px;padding:15px;margin:10px 0;cursor:pointer}
     .catalog-item.active{background:#e3f2fd;border-color:#2196f3}
-    .loading{display:flex;justify-content:center;align-items:center;height:120px;color:#666}
-
-    /* —— 关键：给真正渲染节点 #uv 明确尺寸 —— */
-    #uv-viewer{
-      width:100%;
-      height:800px;
-      border:1px solid #ddd;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.15);
-      background:#fff;
-      position:relative;
-      isolation:isolate;           /* 样式隔离，减少外部 CSS 干扰 */
-      contain:layout paint style;  /* 降低重排影响，提高尺寸计算稳定性 */
-    }
-    #uv{width:100%;height:100%;min-height:800px}
-
-    @media (max-width:768px){
-      #uv-viewer{height:600px}
-      #uv{min-height:600px}
-    }
+    /* viewer 外壳只放 iframe */
+    #uv-frame-wrap{height:800px;border:1px solid #ddd;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.15);background:#fff;overflow:hidden}
+    #uv-frame{width:100%;height:100%;border:0;display:block}
+    
+    @media (max-width:768px){ #uv-frame-wrap{height:600px} }
   </style>
 </head>
 <body>
@@ -47,137 +27,61 @@
 
   <div class="container">
     <div class="info-panel">
-      <h2>使用说明</h2>
-      <div class="instructions">
-        <p><strong>欢迎使用生活周刊数字化浏览系统！</strong></p>
-        <ul>
-          <li><strong>浏览期刊：</strong>点击下面的期刊列表选择要查看的期刊</li>
-          <li><strong>翻页：</strong>底部翻页控件或键盘方向键</li>
-          <li><strong>缩放：</strong>鼠标滚轮或缩放控件</li>
-          <li><strong>全屏：</strong>右上角全屏按钮</li>
-        </ul>
-      </div>
-    </div>
-
-    <div class="info-panel">
       <h2>期刊选择</h2>
-      <div id="catalog-list"><div class="loading">正在加载期刊目录...</div></div>
+      <div id="catalog-list"><div>正在加载期刊目录...</div></div>
     </div>
 
-    <!-- 关键：预先放好 #uv，不要每次用 innerHTML 重建 -->
-    <div id="uv-viewer">
-      <div id="uv" class="uv"></div>
+    <div id="uv-frame-wrap">
+      <!-- 把 UV 放到单独的 uv.html 里 -->
+      <iframe id="uv-frame" allowfullscreen></iframe>
     </div>
   </div>
 
-  <!-- UV JS -->
-  <script src="https://cdn.jsdelivr.net/npm/universalviewer@4.2.1/dist/umd/UV.js"></script>
-
   <script>
-    // —— 环境切换 —— //
     function getBaseUrl(){
       const isLocal = ['localhost','127.0.0.1',''].includes(location.hostname);
       return isLocal ? 'http://localhost:8000' : 'https://harryleft.github.io';
     }
 
-    async function loadCatalogFromCollection(){
+    async function loadCatalog(){
+      const url = `${getBaseUrl()}/iiif/shenghuozhoukan/collection.json`;
       try{
-        const collectionUrl = `${getBaseUrl()}/iiif/shenghuozhoukan/collection.json`;
-        const res = await fetch(collectionUrl);
-        if(!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
-        const col = await res.json();
-        return (col.items||[]).map(item=>({
-          manifestId: item.id,
-          title: (item.label?.['zh-CN']?.[0]) || (item.label?.zh?.[0]) || (item.label?.en?.[0]) || '未知期刊',
-          summary: (item.summary?.['zh-CN']?.[0]) || (item.summary?.zh?.[0]) || (item.summary?.en?.[0]) || ''
+        const r = await fetch(url);
+        if(!r.ok) throw new Error(r.statusText);
+        const col = await r.json();
+        return (col.items||[]).map((it,i)=>({
+          i, manifest: it.id,
+          title: (it.label?.['zh-CN']?.[0])||(it.label?.zh?.[0])||(it.label?.en?.[0])||'未知期刊',
+          summary: (it.summary?.['zh-CN']?.[0])||(it.summary?.zh?.[0])||(it.summary?.en?.[0])||''
         }));
-      }catch(e){
-        console.error('加载collection失败:', e);
-        return [];
-      }
+      }catch(e){ console.error(e); return []; }
     }
 
-    function renderCatalogList(list){
-      const el = document.getElementById('catalog-list');
-      if(!list.length){ el.innerHTML = '<div class="loading">未找到期刊数据</div>'; return; }
-      el.innerHTML = list.map((it,i)=>`
-        <div class="catalog-item" data-i="${i}" data-manifest="${it.manifestId}">
-          <h3>${it.title}</h3><p>${it.summary}</p>
+    function render(list){
+      const root = document.getElementById('catalog-list');
+      if(!list.length){ root.innerHTML = '<div>未找到期刊数据</div>'; return; }
+      root.innerHTML = list.map(x=>`
+        <div class="catalog-item" data-i="${x.i}" data-manifest="${x.manifest}">
+          <h3>${x.title}</h3><p>${x.summary}</p>
         </div>`).join('');
-      el.addEventListener('click',e=>{
+      root.addEventListener('click', e=>{
         const item = e.target.closest('.catalog-item'); if(!item) return;
         document.querySelectorAll('.catalog-item').forEach(n=>n.classList.remove('active'));
         item.classList.add('active');
-        const idx = +item.dataset.i; loadManifestInUV(list[idx].manifestId, list[idx].title);
+        const manifest = item.dataset.manifest;
+        // 把 manifest 传给 uv.html（用 hash 参数，URLAdaptor 会读取）
+        const iframe = document.getElementById('uv-frame');
+        const src = `uv.html#?manifest=${encodeURIComponent(manifest)}&embedded=true`;
+        if(iframe.src !== src) iframe.src = src;
       });
     }
 
-    // —— UV 初始化 —— //
-    let uvInstance = null;
-    let resizeObs = null;
-
-    function attachResizeObserver(){
-      const wrap = document.getElementById('uv-viewer');
-      if(resizeObs) resizeObs.disconnect();
-      resizeObs = new ResizeObserver(()=> {
-        if(uvInstance && typeof uvInstance.resize === 'function'){ uvInstance.resize(); }
-      });
-      resizeObs.observe(wrap);
-    }
-
-    function loadManifestInUV(manifestId, title){
-      try{
-        const wrap = document.getElementById('uv-viewer');
-        const node = document.getElementById('uv');
-
-        // 1) 清理旧实例
-        if(uvInstance && typeof uvInstance.dispose === 'function'){ uvInstance.dispose(); }
-        uvInstance = null;
-
-        // 2) 正确的 URL 适配器与键
-        const adapter = new UV.IIIFURLAdapter();
-        const data = adapter.getInitialData({ iiifManifestId: manifestId, embedded: true });
-
-        // 3) 等布局完成再初始化
-        const startInit = async () => {
-          // 字体可能延迟触发布局变化，尽量等齐
-          if(document.fonts && document.fonts.ready) { try{ await document.fonts.ready; }catch(_){} }
-          requestAnimationFrame(() => {
-            uvInstance = UV.init('uv', data);
-            adapter.bindTo(uvInstance);
-
-            // 4) 首帧强制重算 + 监听后续尺寸变化
-            setTimeout(()=>{
-              if(uvInstance && typeof uvInstance.resize === 'function'){ uvInstance.resize(); }
-              window.dispatchEvent(new Event('resize'));
-            },0);
-            attachResizeObserver();
-          });
-        };
-        startInit();
-
-        console.log('成功加载期刊:', title, manifestId);
-      }catch(err){
-        console.error('加载期刊失败:', err);
-        // 简化处理：把错误写到控制台即可，界面保持 viewer 容器
-      }
-    }
-
-    // —— 启动 —— //
-    document.addEventListener('DOMContentLoaded', async ()=>{
-      if(typeof UV === 'undefined' || !UV.init){
-        document.getElementById('catalog-list').innerHTML = '<div class="loading">Universal Viewer未加载</div>';
-        return;
-      }
-      const catalog = await loadCatalogFromCollection();
-      renderCatalogList(catalog);
-      // 可选：自动加载第一项
-      // if(catalog.length) loadManifestInUV(catalog[0].manifestId, catalog[0].title);
-    });
-
-    // 补充：有些浏览器在 window.load 后才稳定，保险起见再触发一次 resize
-    window.addEventListener('load', ()=> { window.dispatchEvent(new Event('resize')); });
-    window.addEventListener('orientationchange', ()=> { if(uvInstance?.resize) uvInstance.resize(); });
+    (async function(){
+      const list = await loadCatalog();
+      render(list);
+      // 可选：默认加载第一个
+      // if(list.length){ document.querySelector('.catalog-item').click(); }
+    })();
   </script>
 </body>
 </html>

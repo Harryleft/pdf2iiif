@@ -11,9 +11,6 @@ from iiif_prezi3 import Manifest, Collection, config, KeyValueString
 from config import Constants, PathConfig, IIIFConfig
 
 
-
-
-
 def extract_images_from_pdf(pdf_path):
     """从PDF提取图像到临时目录"""
     doc = fitz.open(pdf_path)
@@ -51,6 +48,123 @@ def extract_images_from_pdf(pdf_path):
     return images
 
 
+def _get_iiif_paths(output_path, base_uri, collection_label, issue_number, base_image_uri_prefix=None):
+    """计算所有IIIF相关的路径和URI。"""
+    if base_image_uri_prefix is None:
+        base_image_uri_prefix = base_uri
+
+    collection_slug = to_pinyin(collection_label)
+    issue_slug = to_pinyin(issue_number)
+
+    output_dir = Path(output_path)
+    image_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug / PathConfig.IMAGES_DIR_NAME
+    manifest_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug
+    
+    base_image_uri = f"{base_image_uri_prefix}/{collection_slug}/{issue_slug}/{PathConfig.IMAGES_DIR_NAME}"
+    manifest_id = f"{base_uri}/{collection_slug}/{issue_slug}/{PathConfig.MANIFEST_FILENAME}"
+    manifest_file = manifest_dir / PathConfig.MANIFEST_FILENAME
+
+    return {
+        "image_dir": image_dir,
+        "manifest_dir": manifest_dir,
+        "base_image_uri": base_image_uri,
+        "manifest_id": manifest_id,
+        "manifest_file": manifest_file
+    }
+
+def _generate_image_tiles(images, image_dir, base_image_uri, tile_size):
+    """使用IIIFStatic生成图像瓦片。"""
+    image_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        tile_generator = IIIFStatic(
+            dst=str(image_dir),
+            prefix=base_image_uri,
+            tilesize=tile_size,
+            api_version=IIIFConfig.API_VERSION,
+            extras=IIIFConfig.THUMBNAIL_EXTRAS
+        )
+    except Exception as e:
+        print(f"创建 IIIFStatic 时出错: {e}")
+        return False
+
+    for image_path in images:
+        image_id = image_path.stem
+        print(f"为图像 {image_id} 生成瓦片...")
+        try:
+            tile_generator.generate(src=str(image_path), identifier=image_id)
+        except PermissionError as e:
+            if "1314" in str(e) or "特权" in str(e):
+                print(f"  - 警告: 权限不足，跳过符号链接创建: {e}")
+                print("    提示: 请尝试以管理员身份运行此脚本。")
+                continue
+            else:
+                raise
+        except Exception as e:
+            print(f"  - 生成IIIF瓦片时出错: {e}")
+            continue
+    return True
+
+def _create_manifest(manifest_id, label, summary, pdf_path, metadata):
+    """创建一个基本的IIIF Manifest对象并填充元数据。"""
+    if isinstance(label, str):
+        label_dict = {IIIFConfig.LANGUAGE: [label]}
+    else:
+        label_dict = label
+    
+    if isinstance(summary, str):
+        summary_dict = {IIIFConfig.LANGUAGE: [summary]}
+    else:
+        summary_dict = summary
+
+    manifest = Manifest(id=manifest_id, label=label_dict, summary=summary_dict)
+    manifest.rights = IIIFConfig.LICENSE
+    manifest.add_metadata(label="卷次", value=str(Path(pdf_path).name))
+
+    if metadata:
+        for item in metadata:
+            if isinstance(item, dict):
+                manifest.add_metadata(label=item.get('label', ''), value=item.get('value', ''))
+            elif isinstance(item, (list, tuple)) and len(item) == 2:
+                manifest.add_metadata(label=item[0], value=item[1])
+    
+    return manifest
+
+def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri):
+    """向Manifest添加Canvases，每个Canvas代表一个图像。"""
+    for idx, image_path in enumerate(images):
+        image_id = image_path.stem
+        print(f"为图像 {image_id} 创建Canvas...")
+        
+        canvas_id = f"{base_uri}/canvas/{image_id}"
+        image_service_id = f"{base_image_uri}/{image_id}"
+
+        canvas = manifest.make_canvas(id=canvas_id, label=f"Page {idx + 1}")
+        canvas.set_hwd_from_file(str(image_path))
+
+        anno_page = canvas.add_image(
+            image_url=f"{image_service_id}/full/max/0/default.jpg",
+            anno_id=f"{canvas_id}/annotation/1",
+            anno_page_id=f"{canvas_id}/page/1"
+        )
+
+        image_body = anno_page.items[0].body
+        image_body.make_service(
+            id=image_service_id,
+            type=IIIFConfig.IMAGE_SERVICE_TYPE,
+            profile=IIIFConfig.IMAGE_SERVICE_LEVEL
+        )
+        
+        canvas.thumbnail = [{
+            "id": f"{image_service_id}/full/90,/0/default.jpg",
+            "type": "Image",
+            "format": "image/jpeg",
+            "service": [{
+                "id": image_service_id,
+                "type": Constants.IIIF_CONFIG["image_service_type"],
+                "profile": Constants.IIIF_CONFIG["image_service_level"]
+            }]
+        }]
+
 def generate_iiif(
         images, pdf,
         collection_label,
@@ -63,177 +177,40 @@ def generate_iiif(
         output_path=None,
         tile_size=Constants.DEFAULT_TILE_SIZE
 ):
-    # 如果未指定输出路径，则使用默认输出目录
-    if output_path is None:
-        output_path = PathConfig.DEFAULT_OUTPUT_DIR
-    if base_image_uri is None:
-        base_image_uri = base_uri
     """
-    使用 iiif-prezi3 生成 IIIF v3 Manifest，并集成 IIIFStatic 进行静态瓦片生成。
-
-    这个函数会执行两个任务：
-    1. 为每个输入图像生成 IIIF 图像瓦片和 info.json 文件。
-    2. 生成一个引用这些图像的 manifest.json 文件。
-
-    Args:
-        images (list): Path 对象列表，指向源图像文件。
-        pdf (str): 源 PDF 文件的路径，用于元数据。
-        manifest_label (str): Manifest 的标签。
-        manifest_summary (str): Manifest 的摘要。
-        base_uri (str): 生成的 Manifest 和 Canvas 的基础 URI。
-        base_image_uri (str): IIIF 图像服务的基础 URI。
-        output_path (str): 保存生成的 IIIF 资源（图像和 manifest）的根目录。
-        tile_size (int): IIIF 图像瓦片的大小。
+    生成IIIF资源，包括图像瓦片和Manifest文件。
+    此函数编排了路径计算、瓦片生成和Manifest构建等步骤。
     """
     # --- 1. 基础配置 ---
-    # 为 iiif-prezi3 设置默认语言
     config.configs['helpers.auto_fields.AutoLang'].auto_lang = IIIFConfig.LANGUAGE
-
-    # --- 1. 路径和URI配置 ---
-    # 将报刊名称和期号转换为路径和URI安全的形式
-    collection_slug = to_pinyin(collection_label)
-    issue_slug = to_pinyin(issue_number)
-
-    # 设置输出目录
-    output_dir = Path(output_path)
-    # 图片将保存到特定于期刊和期号的目录中
-    image_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug / PathConfig.IMAGES_DIR_NAME
-    # Manifest将保存到特定于期刊和期号的目录中
-    manifest_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug
-    image_dir.mkdir(parents=True, exist_ok=True)
-
-    # 更新基础URI以包含报刊和期号，确保唯一性
-    base_image_uri = f"{base_image_uri}/{collection_slug}/{issue_slug}/{PathConfig.IMAGES_DIR_NAME}"
-
-    # --- 2. 配置 IIIFStatic 瓦片生成器 ---
-    # 这是处理图像的部分
-    try:
-        tile_generator = IIIFStatic(
-            dst=str(image_dir), # 图片保存的物理路径
-            prefix=base_image_uri, # 图片服务的URI前缀
-            tilesize=tile_size,
-            api_version=IIIFConfig.API_VERSION,
-            extras=IIIFConfig.THUMBNAIL_EXTRAS
-        )
-    except Exception as e:
-        print(f"创建 IIIFStatic 时出错: {e}")
-        return
-
-    # --- 3. 创建 IIIF Presentation 3 Manifest ---
-    # 这是处理元数据和结构的部分
-    # --- 3. 创建 IIIF Presentation 3 Manifest ---
-    # 根据PDF内容生成稳定的UUID作为Manifest ID
-    hasher = hashlib.sha256()
-    with open(pdf, 'rb') as f:
-        buf = f.read()
-        hasher.update(buf)
-    # 根据PDF内容生成稳定的UUID，但这不直接用作ID，而是用于确保唯一性
-    hasher = hashlib.sha256()
-    with open(pdf, 'rb') as f:
-        buf = f.read()
-        hasher.update(buf)
-    # manifest_id_uuid = uuid.uuid5(uuid.NAMESPACE_URL, hasher.hexdigest())
-
-    # Manifest的ID必须是一个完整的、可解析的URI
-    manifest_id = f"{base_uri}/{collection_slug}/{issue_slug}/{PathConfig.MANIFEST_FILENAME}"
-
-    # 确保label格式符合IIIF v3规范：应该是字典格式
-    if isinstance(manifest_label, str):
-        label_dict = {IIIFConfig.LANGUAGE: [manifest_label]}
-    else:
-        label_dict = manifest_label
     
-    # summary字段动态生成，与label保持一致
-    summary_dict = label_dict
+    if output_path is None:
+        output_path = PathConfig.DEFAULT_OUTPUT_DIR
+
+    # --- 2. 路径和URI计算 ---
+    paths = _get_iiif_paths(output_path, base_uri, collection_label, issue_number, base_image_uri)
     
-    manifest = Manifest(id=manifest_id, label=label_dict, summary=summary_dict)
-    
-    # 添加rights字段到manifest根级别
-    manifest.rights = IIIFConfig.RIGHTS
-    manifest.add_metadata(label="卷次", value=str(Path(pdf).name))
+    # --- 3. 生成图像瓦片 ---
+    print("开始生成图像瓦片...")
+    if not _generate_image_tiles(images, paths["image_dir"], paths["base_image_uri"], tile_size):
+        print("错误：图像瓦片生成失败。")
+        return None
 
-    # 添加用户自定义元数据
-    if metadata:
-        for item in metadata:
-            if isinstance(item, dict):
-                manifest.add_metadata(label=item.get('label', ''), value=item.get('value', ''))
-            elif isinstance(item, (list, tuple)) and len(item) == 2:
-                manifest.add_metadata(label=item[0], value=item[1])
-    
-
-
-    # --- 4. 遍历图像，生成瓦片并添加到 Manifest ---
-    for idx, image_path in enumerate(images):
-        image_id = image_path.stem
-        print(f"处理图像 {idx + 1}/{len(images)}: {image_id}")
-
-        # a. 生成该图像的 IIIF 瓦片和 info.json
-        try:
-            print(f"  - 正在生成图像瓦片...")
-            tile_generator.generate(src=str(image_path), identifier=image_id)
-        except PermissionError as e:
-            # 保留您原来的权限错误处理
-            if "1314" in str(e) or "特权" in str(e):
-                print(f"  - 警告: 权限不足，跳过符号链接创建: {e}")
-                print("    提示: 请尝试以管理员身份运行此脚本。")
-                continue  # 跳过这个图像
-            else:
-                raise
-        except Exception as e:
-            print(f"  - 生成IIIF瓦片时出错: {e}")
-            continue  # 跳过这个图像
-
-        # b. 在 Manifest 中创建对应的 Canvas
-        print(f"  - 正在创建 Canvas...")
-        canvas_id = f"{base_uri}/canvas/{image_id}"
-        image_service_id = f"{base_image_uri}/{image_id}"
-
-        # 使用手动方式构建 Canvas，因为我们确切知道刚刚生成了什么
-        canvas = manifest.make_canvas(id=canvas_id, label=f"Page {idx + 1}")
-
-        # 从本地文件设置 Canvas 的尺寸，确保准确性
-        canvas.set_hwd_from_file(str(image_path))
-
-        # 创建指向刚刚生成的图像服务的注解 (Annotation)
-        anno_page = canvas.add_image(
-            image_url=f"{image_service_id}/full/max/0/default.jpg",
-            anno_id=f"{canvas_id}/annotation/1",
-            anno_page_id=f"{canvas_id}/page/1"
-        )
-
-        # 为图像资源添加 IIIF 图像服务描述
-        image_body = anno_page.items[0].body
-        image_body.make_service(
-            id=image_service_id,
-            type=IIIFConfig.IMAGE_SERVICE_TYPE,
-            profile=IIIFConfig.IMAGE_SERVICE_LEVEL  # level0 是最基础、最通用的配置
-        )
-        
-        # 为Canvas添加缩略图配置
-        canvas.thumbnail = [{
-            "id": f"{image_service_id}/full/90,/0/default.jpg",
-            "type": "Image",
-            "format": "image/jpeg",
-            "service": [{
-                "id": image_service_id,
-                "type": Constants.IIIF_CONFIG["image_service_type"],
-                "profile": Constants.IIIF_CONFIG["image_service_level"]
-            }]
-        }]
+    # --- 4. 创建Manifest并添加内容 ---
+    print("开始创建IIIF Manifest...")
+    manifest = _create_manifest(paths["manifest_id"], manifest_label, manifest_summary, pdf, metadata)
+    _add_canvases_to_manifest(manifest, images, base_uri, paths["base_image_uri"])
 
     # --- 5. 保存 Manifest 文件 ---
-    # Manifest的保存路径直接在期刊目录下
-    manifest_dir.mkdir(parents=True, exist_ok=True)
-    manifest_file = manifest_dir / PathConfig.MANIFEST_FILENAME
-
+    paths["manifest_dir"].mkdir(parents=True, exist_ok=True)
+    manifest_file = paths["manifest_file"]
     with open(manifest_file, "w", encoding="utf-8") as f:
         f.write(manifest.json(indent=2))
 
     print(f"\nIIIF Manifest and tiles generated successfully.")
     print(f"Manifest saved to: {manifest_file}")
 
-    # 返回manifest的ID和label，用于更新集合
-    # 从字典格式的label中提取字符串值
+    # --- 6. 返回结果 ---
     if isinstance(manifest.label, dict) and IIIFConfig.LANGUAGE in manifest.label:
         label_value = manifest.label[IIIFConfig.LANGUAGE][0] if manifest.label[IIIFConfig.LANGUAGE] else ""
     else:
@@ -243,9 +220,6 @@ def generate_iiif(
         "id": manifest.id,
         "label": label_value
     }
-
-
-
 
 
 def to_pinyin(text):
@@ -398,7 +372,7 @@ def main():
         update_top_level_collection(Constants.DEFAULT_OUTPUT_DIR, Constants.get_base_uri(), collection_label)
 
     print("完成!")
-    print(f"输出文件位于: {Path('output').absolute()}")
+    print(f"输出文件位于: {PathConfig.DEFAULT_OUTPUT_DIR}")
 
 
 if __name__ == "__main__":

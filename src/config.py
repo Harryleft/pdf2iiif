@@ -3,6 +3,9 @@ from pathlib import Path
 import os
 
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
 class PathConfig:
 
     IIIF_DIR_NAME = "iiif"
@@ -19,7 +22,7 @@ class IIIFConfig:
     LANGUAGE = "zh"
 
     # 默认权限/许可信息
-    RIGHTS = "http://rightsstatements.org/vocab/CNE/1.0/"
+    LICENSE = "http://rightsstatements.org/vocab/CNE/1.0/"
 
     # 图像服务类型和级别
     IMAGE_SERVICE_TYPE = "ImageService3"
@@ -32,7 +35,8 @@ class IIIFConfig:
     # IIIFStatic 生成器额外生成的缩略图尺寸
     THUMBNAIL_EXTRAS = [
         '/full/90,/0/default.jpg',
-        '/full/200,/0/default.jpg'
+        '/full/200,/0/default.jpg',
+        '/full/max/0/default.jpg'
     ]
 
 
@@ -52,7 +56,7 @@ class Constants:
     # 默认值
     DEFAULT_TILE_SIZE = 512
     DEFAULT_API_VERSION = "3"
-    DEFAULT_OUTPUT_DIR = "output"
+    DEFAULT_OUTPUT_DIR = str(PROJECT_ROOT / "output")
     
     # 环境相关配置 - 通过环境变量区分开发和部署环境
     @staticmethod

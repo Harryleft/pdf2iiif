@@ -5,7 +5,9 @@ from tkinter import messagebox
 import time
 
 # 导入原有的功能函数
-from main import extract_images_from_pdf, generate_iiif, update_newspaper_collection, to_pinyin
+from main import extract_images_from_pdf, update_newspaper_collection
+from iiif_generator import generate_iiif
+from utils import to_pinyin, ensure_dirs
 
 
 class Converter:
@@ -196,7 +198,7 @@ class Converter:
             
             # 确保输出目录存在
             self.logger.log_message("创建输出目录...")
-            ensure_dirs()
+            # ensure_dirs()
             
             # 重定向标准输出到日志
             original_stdout = self.logger.redirect_stdout()

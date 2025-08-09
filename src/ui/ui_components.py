@@ -189,6 +189,35 @@ class DialogService:
         messagebox.showwarning(title, message)
     def alert_error(self, title, message):
         messagebox.showerror(title, message)
+    def confirm_yesno(self, title, message):
+        return messagebox.askyesno(title, message)
+
+
+class SettingsIO:
+    """设置导入/导出服务：封装文件对话框与消息提示"""
+    def __init__(self, config, dialog: DialogService):
+        self.config = config
+        self.dialog = dialog
+
+    def export_settings(self):
+        filename = self.dialog.ask_save_file(title="导出设置", defaultextension=".txt",
+                                             filetypes=[("文本文件", "*.txt"), ("所有文件", "*.*")])
+        if filename:
+            try:
+                self.config.export_to_file(filename)
+                self.dialog.alert_info("成功", "设置已导出")
+            except Exception as e:
+                self.dialog.alert_error("错误", f"导出设置失败: {e}")
+
+    def import_settings(self):
+        filename = self.dialog.ask_open_file(title="导入设置",
+                                             filetypes=[("文本文件", "*.txt"), ("所有文件", "*.*")])
+        if filename:
+            try:
+                self.config.import_from_file(filename)
+                self.dialog.alert_info("成功", "设置已导入")
+            except Exception as e:
+                self.dialog.alert_error("错误", f"导入设置失败: {e}")
 
 
 class BasicSettingsView:
@@ -563,49 +592,30 @@ class UIBuilder:
 
     def preview_settings(self):
         """预览当前设置"""
-        messagebox.showinfo("设置预览", self.config.get_settings_preview())
+        DialogService(self.root).alert_info("设置预览", self.config.get_settings_preview())
 
     def reset_settings(self):
         """重置设置到默认值"""
-        if messagebox.askyesno("确认重置", "确定要重置所有设置到默认值吗？"):
+        if DialogService(self.root).confirm_yesno("确认重置", "确定要重置所有设置到默认值吗？"):
             self.config.reset_to_defaults()
 
     def export_settings(self):
         """导出设置到文件"""
-        filename = filedialog.asksaveasfilename(
-            title="导出设置",
-            defaultextension=".txt",
-            filetypes=[("文本文件", "*.txt"), ("所有文件", "*.*")]
-        )
-        if filename:
-            try:
-                self.config.export_to_file(filename)
-                messagebox.showinfo("成功", "设置已导出")
-            except Exception as e:
-                messagebox.showerror("错误", f"导出设置失败: {e}")
+        SettingsIO(self.config, DialogService(self.root)).export_settings()
 
     def import_settings(self):
         """从文件导入设置"""
-        filename = filedialog.askopenfilename(
-            title="导入设置",
-            filetypes=[("文本文件", "*.txt"), ("所有文件", "*.*")]
-        )
-        if filename:
-            try:
-                self.config.import_from_file(filename)
-                messagebox.showinfo("成功", "设置已导入")
-            except Exception as e:
-                messagebox.showerror("错误", f"导入设置失败: {e}")
+        SettingsIO(self.config, DialogService(self.root)).import_settings()
 
     def show_about(self):
         """显示关于对话框"""
         about_text = Constants.ABOUT_TEXT.format(version=Constants.ABOUT_VERSION)
-        messagebox.showinfo("关于", about_text)
+        DialogService(self.root).alert_info("关于", about_text)
 
     def open_output_folder(self):
         """打开输出文件夹"""
         if not self.config.open_output_folder():
-            messagebox.showwarning("警告", "输出文件夹不存在")
+            DialogService(self.root).alert_warn("警告", "输出文件夹不存在")
 
     def _handle_convert_click(self):
         """内部转换按钮点击处理"""

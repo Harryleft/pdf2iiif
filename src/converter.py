@@ -21,29 +21,14 @@ class Converter:
     def validate_inputs(self):
         """验证输入参数"""
         if self.config.is_batch_mode.get():
-            # 批处理模式验证
-            if not self.config.batch_folder_path.get():
-                messagebox.showerror("错误", "请先选择批处理文件夹")
-                return False
-            
-            folder_path = Path(self.config.batch_folder_path.get())
-            if not folder_path.exists():
-                messagebox.showerror("错误", "选择的文件夹不存在")
-                return False
-            
-            # 检查文件夹中是否有PDF文件
-            pdf_files = list(folder_path.glob("*.pdf"))
-            if not pdf_files:
-                messagebox.showerror("错误", "所选文件夹中没有找到PDF文件")
+            ok, err = self._validate_batch_inputs()
+            if not ok:
+                messagebox.showerror("错误", err)
                 return False
         else:
-            # 单文件模式验证
-            if not self.config.pdf_path.get():
-                messagebox.showerror("错误", "请先选择PDF文件")
-                return False
-
-            if not Path(self.config.pdf_path.get()).exists():
-                messagebox.showerror("错误", "选择的PDF文件不存在")
+            ok, err = self._validate_single_input()
+            if not ok:
+                messagebox.showerror("错误", err)
                 return False
 
         return True
@@ -319,55 +304,105 @@ class Converter:
         纯业务处理：提取图像、生成IIIF、更新集合、清理临时目录。
         返回结构: {"success": bool, "image_count": int, "manifest_info": dict|None}
         """
-        # 提取图像
-        self.logger.log_message("从PDF提取图像...")
-        images = extract_images_from_pdf(pdf_path)
-
+        # 1) 提取图像
+        images, temp_dir = self._extract_images(pdf_path)
         if not images:
-            self.logger.log_message("警告: 没有从PDF中提取到图像")
             return {"success": False, "image_count": 0, "manifest_info": None}
 
-        self.logger.log_message(f"成功提取 {len(images)} 个图像")
-        temp_dir = images[0].parent if images else None
-
-        # 生成IIIF
-        self.logger.log_message("生成IIIF清单和瓦片/服务...")
-
-        # 外部图像服务器模式：将临时图片移动/复制到 raw_images 目录，便于 Cantaloupe 读取
+        # 2) 外部模式下持久化
         use_external = bool(getattr(self.config, 'use_external_image_server').get())
         if use_external:
-            try:
-                collection_slug = to_pinyin(collection_label)
-                issue_slug = to_pinyin(issue_number)
-                raw_root = Path(self.config.output_dir.get()) / PathConfig.RAW_IMAGES_DIR_NAME / collection_slug / issue_slug
-                raw_root.mkdir(parents=True, exist_ok=True)
-
-                self.logger.log_message(f"外部图像服务器模式：持久化拆分图像到 {raw_root}")
-                import shutil
-                persisted_images = []
-                for img in images:
-                    target = raw_root / img.name
-                    # 使用复制，避免跨盘移动权限问题
-                    shutil.copy2(img, target)
-                    persisted_images.append(target)
-                images = persisted_images
-            except Exception as persist_error:
-                self.logger.log_message(f"持久化拆分图像失败: {persist_error}")
+            ok, images = self._persist_if_external(images, collection_label, issue_number)
+            if not ok:
                 return {"success": False, "image_count": 0, "manifest_info": None}
-        # 计算 base_image_uri：外部模式下基于 Cantaloupe 根地址与 IIIF v3 前缀
-        base_image_uri = self.config.base_image_uri.get()
-        if use_external:
-            # 从配置读取 Cantaloupe 根地址
-            cantaloupe_base = getattr(self.config, 'cantaloupe_base_url').get()
-            # 仅使用主版本号
-            ver_major = str(self.config.api_version.get()).split('.')[0]
-            if not ver_major:
-                ver_major = '3'
-            base_image_uri = f"{cantaloupe_base}/iiif/{ver_major}"
 
-        manifest_info = generate_iiif(
+        # 3) 计算 base_image_uri
+        base_image_uri = self._compute_base_image_uri(use_external)
+
+        # 4) 生成 Manifest
+        manifest_info = self._generate_manifest(
             images=images,
             pdf=pdf_path,
+            collection_label=collection_label,
+            issue_number=issue_number,
+            metadata=metadata,
+            manifest_label=manifest_label,
+            manifest_summary=manifest_summary,
+            base_image_uri=base_image_uri,
+            use_external=use_external,
+        )
+
+        # 5) 更新集合（单文件或非批处理时）
+        if update_collection and manifest_info:
+            self._update_collection_single(collection_label, manifest_info)
+
+        # 6) 清理临时目录
+        self._cleanup_temp(temp_dir)
+
+        return {"success": True, "image_count": len(images), "manifest_info": manifest_info}
+
+    # ----------------- 私有辅助方法（仅在本文件内使用） -----------------
+    def _validate_batch_inputs(self):
+        folder = self.config.batch_folder_path.get()
+        if not folder:
+            return False, "请先选择批处理文件夹"
+        folder_path = Path(folder)
+        if not folder_path.exists():
+            return False, "选择的文件夹不存在"
+        if not list(folder_path.glob("*.pdf")):
+            return False, "所选文件夹中没有找到PDF文件"
+        return True, None
+
+    def _validate_single_input(self):
+        pdf = self.config.pdf_path.get()
+        if not pdf:
+            return False, "请先选择PDF文件"
+        if not Path(pdf).exists():
+            return False, "选择的PDF文件不存在"
+        return True, None
+
+    def _extract_images(self, pdf_path):
+        self.logger.log_message("从PDF提取图像...")
+        images = extract_images_from_pdf(pdf_path)
+        if not images:
+            self.logger.log_message("警告: 没有从PDF中提取到图像")
+            return [], None
+        self.logger.log_message(f"成功提取 {len(images)} 个图像")
+        temp_dir = images[0].parent if images else None
+        return images, temp_dir
+
+    def _persist_if_external(self, images, collection_label, issue_number):
+        try:
+            collection_slug = to_pinyin(collection_label)
+            issue_slug = to_pinyin(issue_number)
+            raw_root = Path(self.config.output_dir.get()) / PathConfig.RAW_IMAGES_DIR_NAME / collection_slug / issue_slug
+            raw_root.mkdir(parents=True, exist_ok=True)
+            self.logger.log_message(f"外部图像服务器模式：持久化拆分图像到 {raw_root}")
+            import shutil
+            persisted_images = []
+            for img in images:
+                target = raw_root / img.name
+                shutil.copy2(img, target)
+                persisted_images.append(target)
+            return True, persisted_images
+        except Exception as persist_error:
+            self.logger.log_message(f"持久化拆分图像失败: {persist_error}")
+            return False, []
+
+    def _compute_base_image_uri(self, use_external):
+        if not use_external:
+            return self.config.base_image_uri.get()
+        cantaloupe_base = getattr(self.config, 'cantaloupe_base_url').get()
+        ver_major = str(self.config.api_version.get()).split('.')[0]
+        if not ver_major:
+            ver_major = '3'
+        return f"{cantaloupe_base}/iiif/{ver_major}"
+
+    def _generate_manifest(self, images, pdf, collection_label, issue_number, metadata, manifest_label, manifest_summary, base_image_uri, use_external):
+        self.logger.log_message("生成IIIF清单和瓦片/服务...")
+        return generate_iiif(
+            images=images,
+            pdf=pdf,
             collection_label=collection_label,
             issue_number=issue_number,
             metadata=metadata,
@@ -380,11 +415,24 @@ class Converter:
             use_external_image_server=use_external,
         )
 
-        # 更新报纸集合（允许批处理时跳过，避免并发写入竞争）
-        if update_collection:
-            self.logger.log_message("更新报刊Collection...")
-            collection_slug = to_pinyin(collection_label)
-            collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
+    def _update_collection_single(self, collection_label, manifest_info):
+        self.logger.log_message("更新报刊Collection...")
+        collection_slug = to_pinyin(collection_label)
+        collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
+        update_newspaper_collection(
+            collection_path=collection_path,
+            collection_label=collection_label,
+            manifest_info=manifest_info,
+            base_uri=self.config.base_uri.get(),
+        )
+
+    def _batch_update_collections(self, collection_label, manifest_infos):
+        if not manifest_infos:
+            return
+        self.logger.log_message("批量更新报刊Collection...")
+        collection_slug = to_pinyin(collection_label)
+        collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
+        for manifest_info in manifest_infos:
             update_newspaper_collection(
                 collection_path=collection_path,
                 collection_label=collection_label,
@@ -392,7 +440,7 @@ class Converter:
                 base_uri=self.config.base_uri.get(),
             )
 
-        # 清理临时目录
+    def _cleanup_temp(self, temp_dir):
         if temp_dir and temp_dir.exists():
             try:
                 import shutil
@@ -400,5 +448,3 @@ class Converter:
                 self.logger.log_message(f"已清理临时目录: {temp_dir}")
             except Exception as cleanup_error:
                 self.logger.log_message(f"清理临时目录失败: {cleanup_error}")
-
-        return {"success": True, "image_count": len(images), "manifest_info": manifest_info}

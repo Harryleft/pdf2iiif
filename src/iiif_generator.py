@@ -6,6 +6,7 @@ from src.config import Constants, PathConfig, IIIFConfig
 from src.utils import to_pinyin
 import math
 from PIL import Image
+from urllib.parse import quote
 
 
 def _get_iiif_paths(output_path, base_uri, collection_label, issue_number,
@@ -22,7 +23,8 @@ def _get_iiif_paths(output_path, base_uri, collection_label, issue_number,
     manifest_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug
 
     if external_mode:
-        base_image_uri = f"{base_image_uri_prefix}/{collection_slug}/{issue_slug}"
+        # 外部模式下 base_image_uri 表示图像 API 的根：{cantaloupe}/iiif/{ver_major}
+        base_image_uri = f"{base_image_uri_prefix}"
     else:
         base_image_uri = f"{base_image_uri_prefix}/{collection_slug}/{issue_slug}/{PathConfig.IMAGES_DIR_NAME}"
     manifest_id = f"{base_uri}/{collection_slug}/{issue_slug}/{PathConfig.MANIFEST_FILENAME}"
@@ -113,7 +115,10 @@ def _create_manifest(manifest_id, label, summary, pdf_path, metadata):
 
 
 def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri,
-                              tile_size, include_filename_extension=False):
+                              tile_size, include_filename_extension=False,
+                              external_mode=False,
+                              collection_label=None,
+                              issue_number=None):
     """向Manifest添加Canvases，每个Canvas代表一个图像。"""
     for idx, image_path in enumerate(images):
         canvas_image_id = image_path.stem
@@ -121,7 +126,14 @@ def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri,
         print(f"为图像 {canvas_image_id} 创建Canvas...")
 
         canvas_id = f"{base_uri}/canvas/{canvas_image_id}"
-        image_service_id = f"{base_image_uri}/{service_image_id}"
+        if external_mode and collection_label and issue_number:
+            collection_slug = to_pinyin(collection_label)
+            issue_slug = to_pinyin(issue_number)
+            identifier = f"{collection_slug}/{issue_slug}/{service_image_id}"
+            encoded_identifier = quote(identifier, safe='')
+            image_service_id = f"{base_image_uri}/{encoded_identifier}"
+        else:
+            image_service_id = f"{base_image_uri}/{service_image_id}"
 
         canvas = manifest.make_canvas(id=canvas_id, label=f"Page {idx + 1}")
 
@@ -221,6 +233,9 @@ def generate_iiif(
         paths["base_image_uri"],
         tile_size,
         include_filename_extension=use_external_image_server,
+        external_mode=use_external_image_server,
+        collection_label=collection_label,
+        issue_number=issue_number,
     )
 
     # --- 5. 保存 Manifest 文件 ---

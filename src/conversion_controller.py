@@ -123,8 +123,7 @@ class Converter:
             self.logger.start_logging(self.config)
             
             # 在启动并发前清空并初始化收集容器与锁
-            self._batch_manifest_infos = []
-            self._batch_collect_lock = threading.Lock()
+            # 不再使用共享容器与锁，改用 Future 返回主线程聚合
 
             # 运行批处理（扫描、过滤、并发转换）
             batch_result = run_batch(
@@ -138,6 +137,7 @@ class Converter:
             skipped_count = batch_result['skipped_count']
             successful_conversions = batch_result['successful']
             failed_conversions = batch_result['failed']
+            batch_manifest_infos = batch_result.get('manifest_infos', [])
 
             # 如果没有需要处理的文件，直接返回
             if not unprocessed_files:
@@ -156,7 +156,7 @@ class Converter:
             original_stdout = self.logger.redirect_stdout()
             
             try:
-                # 注意：manifest_info 的收集已在 convert_single_pdf 并发过程中完成
+                # 注意：manifest_info 的收集已通过 Future 结果在主线程聚合
                 
                 # 记录批处理完成信息
                 self.logger.log_message(f"批处理转换完成!")
@@ -166,7 +166,8 @@ class Converter:
 
                 # 在主线程一次性更新报刊 Collection，避免并发覆盖
                 try:
-                    if self._batch_manifest_infos:
+                    # 使用批量收集的 manifest_infos 进行集中写入
+                    if batch_manifest_infos:
                         self.logger.log_message("批量更新报刊Collection...")
                         # collection_label 一致性：批处理文件夹下同一报刊
                         sample_pdf = unprocessed_files[0]
@@ -174,7 +175,7 @@ class Converter:
                         collection_slug = to_pinyin(collection_label)
                         collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
 
-                        for manifest_info in self._batch_manifest_infos:
+                        for manifest_info in batch_manifest_infos:
                             update_newspaper_collection(
                                 collection_path=collection_path,
                                 collection_label=collection_label,
@@ -280,7 +281,8 @@ class Converter:
                 except Exception as collect_error:
                     self.logger.log_message(f"收集 manifest 信息失败: {collect_error}")
 
-            return bool(result.get("success"))
+            # 返回结构化结果，便于 Future 聚合
+            return {"success": bool(result.get("success")), "manifest_info": result.get("manifest_info")}
                 
         except Exception as e:
             self.logger.log_message(f"转换 {pdf_file.name} 时发生错误: {str(e)}")

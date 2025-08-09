@@ -35,6 +35,7 @@ def run_batch(config, logger, is_pdf_processed_cb, convert_single_pdf_cb):
 
     successful_conversions = 0
     failed_conversions = 0
+    manifest_infos = []
 
     if not unprocessed_files:
         return {
@@ -55,7 +56,18 @@ def run_batch(config, logger, is_pdf_processed_cb, convert_single_pdf_cb):
             pdf_file = future_to_pdf[future]
             try:
                 result = future.result()
-                if result:
+                # 期望 convert_single_pdf_cb 返回结构: {success: bool, manifest_info: dict|None}
+                if isinstance(result, dict):
+                    if result.get('success'):
+                        successful_conversions += 1
+                        mi = result.get('manifest_info')
+                        if mi:
+                            manifest_infos.append(mi)
+                        logger.log_message(f"✓ {pdf_file.name} 转换成功")
+                    else:
+                        failed_conversions += 1
+                        logger.log_message(f"✗ {pdf_file.name} 转换失败")
+                elif result:
                     successful_conversions += 1
                     logger.log_message(f"✓ {pdf_file.name} 转换成功")
                 else:
@@ -71,6 +83,7 @@ def run_batch(config, logger, is_pdf_processed_cb, convert_single_pdf_cb):
         'skipped_count': skipped_count,
         'successful': successful_conversions,
         'failed': failed_conversions,
+        'manifest_infos': manifest_infos,
     }
 
 

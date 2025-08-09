@@ -1,6 +1,7 @@
 import json
 import tempfile
 from pathlib import Path
+import re
 
 import fitz
 from iiif_prezi3 import Collection, Manifest
@@ -113,6 +114,61 @@ def _update_collection(collection_path, collection_id, collection_label, item_to
             print(f"已将项目 '{item_label}' 添加到集合 '{coll_label}'")
         else:
             print(f"项目 {item_to_add.id} 已存在于集合 {collection.id} 中")
+
+        # 在保存之前对 items 做一次全量排序：按(卷,期)升序，无法解析者放末尾，以 id 作次级键
+        try:
+            def _get_label_texts(lbl):
+                # 兼容多种标签结构：可能是带 value 属性的对象、dict 或字符串
+                if hasattr(lbl, 'value'):
+                    data = getattr(lbl, 'value')
+                else:
+                    data = lbl
+                # 标准化为 dict 语言映射
+                if isinstance(data, dict):
+                    for lang in ['zh-CN', 'zh', 'en']:
+                        if lang in data and isinstance(data[lang], list) and data[lang]:
+                            return str(data[lang][0])
+                    # 任取一个值
+                    for v in data.values():
+                        if isinstance(v, list) and v:
+                            return str(v[0])
+                elif isinstance(data, str):
+                    return data
+                return ""
+
+            def _parse_vol_issue_from_label_text(text):
+                m = re.search(r"第\s*(\d+)\s*卷\s*第\s*(\d+)\s*期", text)
+                if not m:
+                    return None
+                try:
+                    return int(m.group(1)), int(m.group(2))
+                except Exception:
+                    return None
+
+            def _parse_vol_issue_from_id_text(id_text):
+                m = re.search(r"di(\d+)juandi(\d+)qi", id_text)
+                if not m:
+                    return None
+                try:
+                    return int(m.group(1)), int(m.group(2))
+                except Exception:
+                    return None
+
+            def _item_sort_key(item):
+                item_id = getattr(item, 'id', '') or ''
+                label_text = _get_label_texts(getattr(item, 'label', ''))
+                vol_issue = _parse_vol_issue_from_label_text(label_text)
+                if vol_issue is None:
+                    vol_issue = _parse_vol_issue_from_id_text(item_id)
+                if vol_issue is None:
+                    return (float('inf'), float('inf'), item_id)
+                vol, issue = vol_issue
+                return (vol, issue, item_id)
+
+            if getattr(collection, 'items', None):
+                collection.items = sorted(list(collection.items), key=_item_sort_key)
+        except Exception as sort_error:
+            print(f"排序 Collection.items 失败，按原顺序保存: {sort_error}")
 
         collection_path.parent.mkdir(parents=True, exist_ok=True)
         with open(collection_path, "w", encoding="utf-8") as f:

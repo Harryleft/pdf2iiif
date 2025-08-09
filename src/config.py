@@ -37,7 +37,7 @@ class IIIFConfig:
     # 提供者信息
     REQUIRED_STATEMENT = {
         "label": {"zh-CN": ["提供者"]},
-        "value": {"zh-CN": ["本资源来自韬奋纪念馆，本清单由【不知道起什么名字】团队基于转换为IIIF，供上海图书馆开放数据竞赛研究与展示使用。"]}
+        "value": {"zh-CN": ["本资源来自韬奋纪念馆，本清单由【不知道起什么名字】团队整理，供上海图书馆开放数据竞赛研究与展示使用。"]}
     }
   
     PROVIDER = {
@@ -91,7 +91,7 @@ class Constants:
     @staticmethod
     def get_base_uri():
         """根据环境变量获取基础URI"""
-        env = os.getenv('IIIF_ENV', 'production')  # 默认为生产环境
+        env = os.getenv('IIIF_ENV', 'development')  # 默认为生产环境
         if env.lower() == 'development':
             return f"http://localhost:8000/{PathConfig.IIIF_DIR_NAME}"
         else:
@@ -121,8 +121,8 @@ class Constants:
         "image_service_level": "level0",
         
         # IIIF上下文配置
-        "presentation_context": "http://iiif.io/api/presentation/3/context.json",
-        "image_context": "http://iiif.io/api/image/3/context.json"
+        "presentation_context": "https://iiif.io/api/presentation/3/context.json",
+        "image_context": "https://iiif.io/api/image/3/context.json"
     }
     
     # 关于信息

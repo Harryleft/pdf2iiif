@@ -3,6 +3,7 @@ import concurrent.futures
 from pathlib import Path
 import time
 import tkinter.messagebox as messagebox
+import re
 
 # 导入原有的功能函数（统一绝对导入）
 from src.utils import extract_images_from_pdf, update_newspaper_collection
@@ -430,6 +431,11 @@ class Converter:
         if not manifest_infos:
             return
         self.logger.log_message("批量更新报刊Collection...")
+        # 先按(卷,期)从小到大排序，无法解析的放在末尾，最后按 id 保证稳定性
+        try:
+            manifest_infos = sorted(manifest_infos, key=self._sort_key_for_manifest_info)
+        except Exception as sort_error:
+            self.logger.log_message(f"排序清单条目失败，按原顺序写入: {sort_error}")
         collection_slug = to_pinyin(collection_label)
         collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
         for manifest_info in manifest_infos:

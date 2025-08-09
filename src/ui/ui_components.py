@@ -4,6 +4,175 @@ from pathlib import Path
 from config import Constants
 
 
+class MenuBuilder:
+    """菜单构建器：负责创建菜单栏与快捷键绑定"""
+    def __init__(self, root, actions):
+        self.root = root
+        self.actions = actions  # 期望包含 browse_pdf/reset/export/import/show_about/quit
+
+    def build(self):
+        menubar = tk.Menu(self.root)
+        self.root.config(menu=menubar)
+
+        file_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="文件", menu=file_menu)
+        file_menu.add_command(label="打开PDF...", command=self.actions.browse_pdf, accelerator="Ctrl+O")
+        file_menu.add_separator()
+        file_menu.add_command(label="退出", command=self.root.quit, accelerator="Ctrl+Q")
+
+        tools_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="工具", menu=tools_menu)
+        tools_menu.add_command(label="重置设置", command=self.actions.reset_settings)
+        tools_menu.add_command(label="导出设置", command=self.actions.export_settings)
+        tools_menu.add_command(label="导入设置", command=self.actions.import_settings)
+
+        help_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="帮助", menu=help_menu)
+        help_menu.add_command(label="关于", command=self.actions.show_about)
+
+        # 快捷键
+        self.root.bind('<Control-o>', lambda e: self.actions.browse_pdf())
+        self.root.bind('<Control-q>', lambda e: self.root.quit())
+
+        return menubar
+
+
+class StatusBar:
+    """状态栏与进度条"""
+    def __init__(self, parent, log_manager):
+        self.parent = parent
+        self.log_manager = log_manager
+        self.frame = None
+        self.progress = None
+        self.status_label = None
+
+    def build(self):
+        frame = ttk.Frame(self.parent)
+        frame.columnconfigure(0, weight=1)
+
+        self.progress = ttk.Progressbar(frame, mode='indeterminate')
+        self.progress.grid(row=0, column=0, sticky=(tk.W, tk.E))
+
+        self.status_label = ttk.Label(frame, text="就绪")
+        self.status_label.grid(row=1, column=0, sticky=tk.W, pady=(2, 0))
+
+        # 交给日志管理器更新状态文本
+        self.log_manager.set_status_label(self.status_label)
+
+        self.frame = frame
+        return frame
+
+    def start(self):
+        if self.progress:
+            self.progress.start()
+        self.log_manager.update_status("正在转换...")
+
+    def stop(self):
+        if self.progress:
+            self.progress.stop()
+        self.log_manager.update_status("转换完成")
+
+
+class MetadataView:
+    """元数据视图：封装元数据表格与编辑逻辑"""
+    def __init__(self, parent, config):
+        self.parent = parent
+        self.config = config
+        self.frame = None
+        self.tree = None
+        self.key_entry = None
+        self.value_entry = None
+
+    def build(self):
+        # 主容器
+        container = ttk.Frame(self.parent, padding="10")
+        container.columnconfigure(0, weight=1)
+        container.rowconfigure(0, weight=1)
+
+        # 列表
+        list_frame = ttk.LabelFrame(container, text="自定义元数据", padding="10")
+        list_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        list_frame.columnconfigure(0, weight=1)
+        list_frame.rowconfigure(0, weight=1)
+
+        self.tree = ttk.Treeview(list_frame, columns=("key", "value"), show="headings")
+        self.tree.heading("key", text="键")
+        self.tree.heading("value", text="值")
+        self.tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.tree.yview)
+        self.tree.configure(yscroll=scrollbar.set)
+        scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+
+        # 编辑区
+        edit_frame = ttk.Frame(container, padding="10")
+        edit_frame.grid(row=1, column=0, sticky=(tk.W, tk.E))
+        edit_frame.columnconfigure(1, weight=1)
+        ttk.Label(edit_frame, text="键:").grid(row=0, column=0, padx=(0, 5))
+        self.key_entry = ttk.Entry(edit_frame)
+        self.key_entry.grid(row=0, column=1, sticky=(tk.W, tk.E))
+        ttk.Label(edit_frame, text="值:").grid(row=1, column=0, padx=(0, 5), pady=(5, 0))
+        self.value_entry = ttk.Entry(edit_frame)
+        self.value_entry.grid(row=1, column=1, sticky=(tk.W, tk.E), pady=(5, 0))
+
+        # 按钮
+        btn_frame = ttk.Frame(container)
+        btn_frame.grid(row=2, column=0, pady=10)
+        ttk.Button(btn_frame, text="添加/更新", command=self.add_or_update).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="删除选中", command=self.remove_selected).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="清空条目", command=self.clear_entries).pack(side=tk.LEFT, padx=5)
+
+        self.tree.bind('<<TreeviewSelect>>', self.on_select)
+
+        self.frame = container
+        self.load_to_tree()
+        return container
+
+    # 逻辑方法
+    def load_to_tree(self):
+        self.tree.delete(*self.tree.get_children())
+        for key, value in self.config.metadata:
+            self.tree.insert("", tk.END, values=(key, value))
+
+    def add_or_update(self):
+        key = self.key_entry.get()
+        value = self.value_entry.get()
+        if not key:
+            messagebox.showwarning("输入错误", "元数据“键”不能为空。")
+            return
+        keys = [item[0] for item in self.config.metadata]
+        if key in keys:
+            idx = keys.index(key)
+            self.config.metadata[idx] = (key, value)
+        else:
+            self.config.metadata.append((key, value))
+        self.load_to_tree()
+        self.clear_entries()
+
+    def remove_selected(self):
+        sel = self.tree.selection()
+        if not sel:
+            messagebox.showwarning("没有选中", "请先选择要删除的元数据项。")
+            return
+        selected_key = self.tree.item(sel, "values")[0]
+        self.config.metadata = [item for item in self.config.metadata if item[0] != selected_key]
+        self.load_to_tree()
+        self.clear_entries()
+
+    def on_select(self, _event):
+        sel = self.tree.selection()
+        if not sel:
+            return
+        key, value = self.tree.item(sel, "values")
+        self.key_entry.delete(0, tk.END)
+        self.key_entry.insert(0, key)
+        self.value_entry.delete(0, tk.END)
+        self.value_entry.insert(0, value)
+
+    def clear_entries(self):
+        self.key_entry.delete(0, tk.END)
+        self.value_entry.delete(0, tk.END)
+
+
 class UIBuilder:
     """UI构建器，负责创建和管理UI组件"""
     def __init__(self, root, config, log_manager):
@@ -60,9 +229,11 @@ class UIBuilder:
         button_frame = self.create_button_frame(main_frame)
         button_frame.grid(row=1, column=0, columnspan=3, pady=10)
 
-        # 进度条和状态
-        status_frame = self.create_status_frame(main_frame)
+        # 进度条和状态（使用 StatusBar）
+        status = StatusBar(main_frame, self.log_manager)
+        status_frame = status.build()
         status_frame.grid(row=2, column=0, columnspan=3, sticky=(tk.W, tk.E), pady=5)
+        self._status = status
 
         # 日志显示区域
         log_frame = self.log_manager.setup_log_area(main_frame)
@@ -74,31 +245,15 @@ class UIBuilder:
 
     def create_menu(self):
         """创建菜单栏"""
-        menubar = tk.Menu(self.root)
-        self.root.config(menu=menubar)
+        class _Actions:
+            def __init__(self, outer):
+                self.browse_pdf = outer.browse_pdf
+                self.reset_settings = outer.reset_settings
+                self.export_settings = outer.export_settings
+                self.import_settings = outer.import_settings
+                self.show_about = outer.show_about
 
-        # 文件菜单
-        file_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="文件", menu=file_menu)
-        file_menu.add_command(label="打开PDF...", command=self.browse_pdf, accelerator="Ctrl+O")
-        file_menu.add_separator()
-        file_menu.add_command(label="退出", command=self.root.quit, accelerator="Ctrl+Q")
-
-        # 工具菜单
-        tools_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="工具", menu=tools_menu)
-        tools_menu.add_command(label="重置设置", command=self.reset_settings)
-        tools_menu.add_command(label="导出设置", command=self.export_settings)
-        tools_menu.add_command(label="导入设置", command=self.import_settings)
-
-        # 帮助菜单
-        help_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="帮助", menu=help_menu)
-        help_menu.add_command(label="关于", command=self.show_about)
-
-        # 绑定快捷键
-        self.root.bind('<Control-o>', lambda e: self.browse_pdf())
-        self.root.bind('<Control-q>', lambda e: self.root.quit())
+        MenuBuilder(self.root, _Actions(self)).build()
 
     def setup_basic_tab(self, parent):
         """设置基本设置标签页"""
@@ -240,48 +395,9 @@ class UIBuilder:
         parent.columnconfigure(0, weight=1)
         parent.rowconfigure(0, weight=1)
 
-        # 元数据列表
-        metadata_list_frame = ttk.LabelFrame(parent, text="自定义元数据", padding="10")
-        metadata_list_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        metadata_list_frame.columnconfigure(0, weight=1)
-        metadata_list_frame.rowconfigure(0, weight=1)
-
-        self.metadata_tree = ttk.Treeview(metadata_list_frame, columns=("key", "value"), show="headings")
-        self.metadata_tree.heading("key", text="键")
-        self.metadata_tree.heading("value", text="值")
-        self.metadata_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-
-        # 滚动条
-        scrollbar = ttk.Scrollbar(metadata_list_frame, orient=tk.VERTICAL, command=self.metadata_tree.yview)
-        self.metadata_tree.configure(yscroll=scrollbar.set)
-        scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
-
-        # 编辑区域
-        edit_frame = ttk.Frame(parent, padding="10")
-        edit_frame.grid(row=1, column=0, sticky=(tk.W, tk.E))
-        edit_frame.columnconfigure(1, weight=1)
-
-        ttk.Label(edit_frame, text="键:").grid(row=0, column=0, padx=(0, 5))
-        self.metadata_key_entry = ttk.Entry(edit_frame)
-        self.metadata_key_entry.grid(row=0, column=1, sticky=(tk.W, tk.E))
-
-        ttk.Label(edit_frame, text="值:").grid(row=1, column=0, padx=(0, 5), pady=(5,0))
-        self.metadata_value_entry = ttk.Entry(edit_frame)
-        self.metadata_value_entry.grid(row=1, column=1, sticky=(tk.W, tk.E), pady=(5,0))
-
-        # 按钮
-        button_frame = ttk.Frame(parent)
-        button_frame.grid(row=2, column=0, pady=10)
-
-        ttk.Button(button_frame, text="添加/更新", command=self.add_or_update_metadata).pack(side=tk.LEFT, padx=5)
-        ttk.Button(button_frame, text="删除选中", command=self.remove_metadata).pack(side=tk.LEFT, padx=5)
-        ttk.Button(button_frame, text="清空条目", command=self.clear_metadata_entries).pack(side=tk.LEFT, padx=5)
-
-        # 绑定选择事件
-        self.metadata_tree.bind('<<TreeviewSelect>>', self.on_metadata_select)
-
-        # 加载现有元数据
-        self.load_metadata_to_tree()
+        mv = MetadataView(parent, self.config)
+        mv.build().grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        self._metadata_view = mv
 
     def load_metadata_to_tree(self):
         self.metadata_tree.delete(*self.metadata_tree.get_children())
@@ -482,11 +598,11 @@ class UIBuilder:
     def start_progress(self):
         """启动进度条"""
         self.convert_button.config(state='disabled')
-        self.progress.start()
-        self.log_manager.update_status("正在转换...")
+        if hasattr(self, '_status'):
+            self._status.start()
 
     def stop_progress(self):
         """停止进度条"""
-        self.progress.stop()
+        if hasattr(self, '_status'):
+            self._status.stop()
         self.convert_button.config(state='normal')
-        self.log_manager.update_status("转换完成")

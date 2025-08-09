@@ -230,16 +230,17 @@ class Converter:
             
         except Exception as e:
             # 如果检查过程中出现任何错误，认为文件未处理
-            self.logger.log_message(f"检查文件 {pdf_file.name} 处理状态时出错: {str(e)}")
+            self.logger.log_message(f"检查文件 {Path(pdf_file).name} 处理状态时出错: {str(e)}")
             return False
     
     def convert_single_pdf(self, pdf_file, current_index, total_count):
         """转换单个PDF文件（用于批处理）"""
         try:
-            self.logger.log_message(f"[{current_index}/{total_count}] 开始处理: {pdf_file.name}")
+            # 统一将入参转为 Path，避免 str 类型访问 .name 报错
+            pdf_path = Path(pdf_file)
+            self.logger.log_message(f"[{current_index}/{total_count}] 开始处理: {pdf_path.name}")
             
             # 计算文件特定参数并复用内部处理函数
-            pdf_path = Path(pdf_file)
             file_issue_number = pdf_path.stem
             file_collection_label = pdf_path.parent.name
             file_manifest_label = f"{file_collection_label} - {file_issue_number}"
@@ -285,8 +286,8 @@ class Converter:
             return {"success": bool(result.get("success")), "manifest_info": result.get("manifest_info")}
                 
         except Exception as e:
-            self.logger.log_message(f"转换 {pdf_file.name} 时发生错误: {str(e)}")
-            return False
+            self.logger.log_message(f"转换 {Path(pdf_file).name} 时发生错误: {str(e)}")
+            return {"success": False, "manifest_info": None}
 
     def _process_pdf(self, pdf_path, collection_label, issue_number, metadata, manifest_label, manifest_summary, update_collection=True):
         """
@@ -296,6 +297,11 @@ class Converter:
         # 1) 提取图像
         images, temp_dir = core_extract_images(self.logger, pdf_path)
         if not images:
+            # 无图像时也需要清理临时目录，避免资源泄漏
+            try:
+                core_cleanup_temp(self.logger, temp_dir)
+            finally:
+                pass
             return {"success": False, "image_count": 0, "manifest_info": None}
 
         # 2) 外部模式下持久化
@@ -303,6 +309,11 @@ class Converter:
         if use_external:
             ok, images = core_persist_if_external(self.logger, self.config, images, collection_label, issue_number)
             if not ok:
+                # 持久化失败时同样清理临时目录
+                try:
+                    core_cleanup_temp(self.logger, temp_dir)
+                finally:
+                    pass
                 return {"success": False, "image_count": 0, "manifest_info": None}
 
         # 3) 计算 base_image_uri

@@ -1,13 +1,20 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 from src.config import Constants
-from src.ui.advanced_settings import AdvancedSettingsView
-from src.ui.basic_settings import BasicSettingsView
-from src.ui.data_service import DialogService
-from src.ui.menu_builder import MenuBuilder
-from src.ui.metadata import MetadataView
-from src.ui.setting_io import SettingsIO
-from src.ui.status_bar import StatusBar
+
+# 说明：避免跨文件分散，UI子视图/服务在本文件中实现（已完成内聚化重构）
+from typing import Any
+
+
+# 占位导入的类名在本文件中已有实现
+AdvancedSettingsView = None  # type: ignore
+BasicSettingsView = None  # type: ignore
+DialogService = None  # type: ignore
+MenuBuilder = None  # type: ignore
+MetadataView = None  # type: ignore
+SettingsIO = None  # type: ignore
+StatusBar = None  # type: ignore
+UIActions = None  # type: ignore
 
 
 class UIBuilder:
@@ -22,6 +29,8 @@ class UIBuilder:
         # 单例注入：对话框与设置IO服务
         self.dialog = DialogService(self.root)
         self.settings_io = SettingsIO(self.config, self.dialog)
+        # 集中动作管理
+        self.actions = UIActions(self.root, self.config, self.log_manager, self.dialog, self.settings_io)
 
     def setup_main_window(self):
         """设置主窗口"""
@@ -88,10 +97,10 @@ class UIBuilder:
         class _Actions:
             def __init__(self, outer):
                 self.browse_pdf = outer.browse_pdf
-                self.reset_settings = outer.reset_settings
-                self.export_settings = outer.export_settings
-                self.import_settings = outer.import_settings
-                self.show_about = outer.show_about
+                self.reset_settings = outer.actions.reset_settings
+                self.export_settings = outer.actions.export_settings
+                self.import_settings = outer.actions.import_settings
+                self.show_about = outer.actions.show_about
 
         MenuBuilder(self.root, _Actions(self)).build()
 
@@ -152,8 +161,8 @@ class UIBuilder:
         self.convert_button = ttk.Button(button_frame, text="开始转换", command=self._handle_convert_click)
         self.convert_button.pack(side=tk.LEFT, padx=5)
 
-        ttk.Button(button_frame, text="打开输出文件夹", command=self.open_output_folder).pack(side=tk.LEFT, padx=5)
-        ttk.Button(button_frame, text="预览设置", command=self.preview_settings).pack(side=tk.LEFT, padx=5)
+        ttk.Button(button_frame, text="打开输出文件夹", command=self.actions.open_output_folder).pack(side=tk.LEFT, padx=5)
+        ttk.Button(button_frame, text="预览设置", command=self.actions.preview_settings).pack(side=tk.LEFT, padx=5)
         ttk.Button(button_frame, text="清除日志", command=self.log_manager.clear_log).pack(side=tk.LEFT, padx=5)
 
         return button_frame

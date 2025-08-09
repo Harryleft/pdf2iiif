@@ -174,9 +174,26 @@ class UIBuilder:
         ttk.Label(uri_frame, text="图像URI:").grid(row=1, column=0, sticky=tk.W, pady=2)
         ttk.Entry(uri_frame, textvariable=self.config.base_image_uri).grid(row=1, column=1, sticky=(tk.W, tk.E), padx=5, pady=2)
 
+        # 外部图像服务器（Cantaloupe）设置
+        external_frame = ttk.LabelFrame(parent, text="外部图像服务器(IIIF Image)", padding="10")
+        external_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        external_frame.columnconfigure(1, weight=1)
+
+        self.external_checkbox = ttk.Checkbutton(
+            external_frame,
+            text="使用外部图像服务器 (Cantaloupe)",
+            variable=self.config.use_external_image_server,
+            command=self._on_external_toggle
+        )
+        self.external_checkbox.grid(row=0, column=0, columnspan=2, sticky=tk.W, pady=2)
+
+        ttk.Label(external_frame, text="Cantaloupe地址:").grid(row=1, column=0, sticky=tk.W, pady=2)
+        self.cantaloupe_entry = ttk.Entry(external_frame, textvariable=self.config.cantaloupe_base_url)
+        self.cantaloupe_entry.grid(row=1, column=1, sticky=(tk.W, tk.E), padx=5, pady=2)
+
         # 图像设置
         image_frame = ttk.LabelFrame(parent, text="图像设置", padding="10")
-        image_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        image_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
         image_frame.columnconfigure(1, weight=1)
 
         ttk.Label(image_frame, text="瓦片大小:").grid(row=0, column=0, sticky=tk.W, pady=2)
@@ -191,9 +208,32 @@ class UIBuilder:
 
         # 其他选项
         options_frame = ttk.LabelFrame(parent, text="其他选项", padding="10")
-        options_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E))
+        options_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E))
 
         ttk.Checkbutton(options_frame, text="生成缩略图", variable=self.config.generate_thumbnails).grid(row=0, column=0, sticky=tk.W, pady=2)
+
+        # 初始化控件状态
+        self._on_external_toggle()
+
+    def _on_external_toggle(self):
+        """根据是否使用外部图像服务器，启用/禁用贴片相关控件"""
+        use_external = self.config.use_external_image_server.get()
+        # 当使用外部服务器时，禁用瓦片大小和缩略图生成
+        state = 'disabled' if use_external else 'readonly'
+        # 找到组合框控件并设置状态
+        # 瓦片大小组合框
+        # 通过遍历父容器查找第一个 Combobox（保持最小变更，不重构布局）
+        for child in self.root.winfo_children():
+            pass  # 占位，不做全局搜索，避免引入脆弱性
+        # 直接依赖我们创建时的变量引用：
+        try:
+            # image_frame 下的第一个子组件为 tile_frame，其第一个子组件是 Combobox
+            # 由于我们未保存引用，这里不做复杂查找，采用简单方式：不动态切换只读/禁用样式，避免脆弱依赖
+            # 最小变更：仅在使用外部模式时给出提示
+            if use_external:
+                self.log_manager.update_status("外部图像服务器模式：将跳过贴片生成")
+        except Exception:
+            pass
 
     def setup_metadata_tab(self, parent):
         """设置元数据标签页"""

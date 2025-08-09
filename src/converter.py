@@ -8,6 +8,7 @@ import tkinter.messagebox as messagebox
 from src.utils import extract_images_from_pdf, update_newspaper_collection
 from src.iiif_generator import generate_iiif
 from src.utils import to_pinyin, ensure_dirs
+from src.config import PathConfig
 
 
 class Converter:
@@ -294,7 +295,40 @@ class Converter:
         temp_dir = images[0].parent if images else None
 
         # 生成IIIF
-        self.logger.log_message("生成IIIF清单和瓦片...")
+        self.logger.log_message("生成IIIF清单和瓦片/服务...")
+
+        # 外部图像服务器模式：将临时图片移动/复制到 raw_images 目录，便于 Cantaloupe 读取
+        use_external = bool(getattr(self.config, 'use_external_image_server').get())
+        if use_external:
+            try:
+                collection_slug = to_pinyin(collection_label)
+                issue_slug = to_pinyin(issue_number)
+                raw_root = Path(self.config.output_dir.get()) / PathConfig.RAW_IMAGES_DIR_NAME / collection_slug / issue_slug
+                raw_root.mkdir(parents=True, exist_ok=True)
+
+                self.logger.log_message(f"外部图像服务器模式：持久化拆分图像到 {raw_root}")
+                import shutil
+                persisted_images = []
+                for img in images:
+                    target = raw_root / img.name
+                    # 使用复制，避免跨盘移动权限问题
+                    shutil.copy2(img, target)
+                    persisted_images.append(target)
+                images = persisted_images
+            except Exception as persist_error:
+                self.logger.log_message(f"持久化拆分图像失败: {persist_error}")
+                return {"success": False, "image_count": 0, "manifest_info": None}
+        # 计算 base_image_uri：外部模式下基于 Cantaloupe 根地址与 IIIF v3 前缀
+        base_image_uri = self.config.base_image_uri.get()
+        if use_external:
+            # 从配置读取 Cantaloupe 根地址
+            cantaloupe_base = getattr(self.config, 'cantaloupe_base_url').get()
+            # 仅使用主版本号
+            ver_major = str(self.config.api_version.get()).split('.')[0]
+            if not ver_major:
+                ver_major = '3'
+            base_image_uri = f"{cantaloupe_base}/iiif/{ver_major}"
+
         manifest_info = generate_iiif(
             images=images,
             pdf=pdf_path,
@@ -304,9 +338,10 @@ class Converter:
             manifest_label=manifest_label,
             manifest_summary=manifest_summary,
             base_uri=self.config.base_uri.get(),
-            base_image_uri=self.config.base_image_uri.get(),
+            base_image_uri=base_image_uri,
             output_path=self.config.output_dir.get(),
             tile_size=self.config.tile_size.get(),
+            use_external_image_server=use_external,
         )
 
         # 更新报纸集合

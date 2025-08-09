@@ -10,6 +10,7 @@ class PathConfig:
 
     IIIF_DIR_NAME = "iiif"
     IMAGES_DIR_NAME = "images"
+    RAW_IMAGES_DIR_NAME = "raw_images"
     COLLECTION_FILENAME = "collection.json"
     MANIFEST_FILENAME = "manifest.json"
     DEFAULT_OUTPUT_DIR = str(PROJECT_ROOT / "output")
@@ -90,7 +91,7 @@ class Constants:
     @staticmethod
     def get_base_uri():
         """根据环境变量获取基础URI"""
-        env = os.getenv('IIIF_ENV', 'development')  # 默认为生产环境
+        env = os.getenv('IIIF_ENV', 'production')  # 默认为生产环境
         if env.lower() == 'development':
             return f"http://localhost:8000/{PathConfig.IIIF_DIR_NAME}"
         else:
@@ -157,6 +158,12 @@ class AppConfig:
         self.api_version = tk.StringVar(value=Constants.DEFAULT_API_VERSION)
         self.generate_thumbnails = tk.BooleanVar(value=True)
         
+        # 外部图像服务器（如 Cantaloupe）相关
+        self.use_external_image_server = tk.BooleanVar(value=False)
+        self.cantaloupe_base_url = tk.StringVar(
+            value=os.environ.get("CANTALOUPE_BASE_URL", "http://localhost:8182")
+        )
+        
         # 批处理相关配置
         self.is_batch_mode = tk.BooleanVar(value=False)  # 是否为批处理模式
         self.batch_folder_path = tk.StringVar()  # 批处理文件夹路径
@@ -179,6 +186,8 @@ class AppConfig:
         self.tile_size.set(Constants.DEFAULT_TILE_SIZE)
         self.api_version.set(Constants.DEFAULT_API_VERSION)
         self.generate_thumbnails.set(True)
+        self.use_external_image_server.set(False)
+        self.cantaloupe_base_url.set(os.environ.get("CANTALOUPE_BASE_URL", "http://localhost:8182"))
         
         # 重置批处理配置
         self.is_batch_mode.set(False)
@@ -205,6 +214,8 @@ class AppConfig:
             f.write(f"tile_size={self.tile_size.get()}\n")
             f.write(f"api_version={self.api_version.get()}\n")
             f.write(f"generate_thumbnails={self.generate_thumbnails.get()}\n")
+            f.write(f"use_external_image_server={self.use_external_image_server.get()}\n")
+            f.write(f"cantaloupe_base_url={self.cantaloupe_base_url.get()}\n")
 
     def import_from_file(self, filename):
         """从文件导入设置"""
@@ -240,6 +251,10 @@ class AppConfig:
                         self.api_version.set(value)
                     elif key == 'generate_thumbnails':
                         self.generate_thumbnails.set(value.lower() == 'true')
+                    elif key == 'use_external_image_server':
+                        self.use_external_image_server.set(value.lower() == 'true')
+                    elif key == 'cantaloupe_base_url':
+                        self.cantaloupe_base_url.set(value)
 
     def parse_pdf_path(self, pdf_path):
         """从PDF路径中解析报刊名称和期次号"""
@@ -279,7 +294,9 @@ PDF文件: {self.pdf_path.get() or '未选择'}
 图像URI: {self.base_image_uri.get()}
 瓦片大小: {self.tile_size.get()}px
 API版本: {self.api_version.get()}
-生成缩略图: {'是' if self.generate_thumbnails.get() else '否'}"""
+生成缩略图: {'是' if self.generate_thumbnails.get() else '否'}
+外部图像服务器: {'是' if self.use_external_image_server.get() else '否'}
+Cantaloupe地址: {self.cantaloupe_base_url.get()}"""
 
     def open_output_folder(self):
         """打开输出文件夹"""

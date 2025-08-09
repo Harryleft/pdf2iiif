@@ -9,7 +9,7 @@ from PIL import Image
 
 
 def _get_iiif_paths(output_path, base_uri, collection_label, issue_number,
-                    base_image_uri_prefix=None):
+                    base_image_uri_prefix=None, external_mode=False):
     """计算所有IIIF相关的路径和URI。"""
     if base_image_uri_prefix is None:
         base_image_uri_prefix = base_uri
@@ -21,7 +21,10 @@ def _get_iiif_paths(output_path, base_uri, collection_label, issue_number,
     image_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug / PathConfig.IMAGES_DIR_NAME
     manifest_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug
 
-    base_image_uri = f"{base_image_uri_prefix}/{collection_slug}/{issue_slug}/{PathConfig.IMAGES_DIR_NAME}"
+    if external_mode:
+        base_image_uri = f"{base_image_uri_prefix}/{collection_slug}/{issue_slug}"
+    else:
+        base_image_uri = f"{base_image_uri_prefix}/{collection_slug}/{issue_slug}/{PathConfig.IMAGES_DIR_NAME}"
     manifest_id = f"{base_uri}/{collection_slug}/{issue_slug}/{PathConfig.MANIFEST_FILENAME}"
     manifest_file = manifest_dir / PathConfig.MANIFEST_FILENAME
 
@@ -110,14 +113,15 @@ def _create_manifest(manifest_id, label, summary, pdf_path, metadata):
 
 
 def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri,
-                              tile_size):
+                              tile_size, include_filename_extension=False):
     """向Manifest添加Canvases，每个Canvas代表一个图像。"""
     for idx, image_path in enumerate(images):
-        image_id = image_path.stem
-        print(f"为图像 {image_id} 创建Canvas...")
+        canvas_image_id = image_path.stem
+        service_image_id = image_path.name if include_filename_extension else image_path.stem
+        print(f"为图像 {canvas_image_id} 创建Canvas...")
 
-        canvas_id = f"{base_uri}/canvas/{image_id}"
-        image_service_id = f"{base_image_uri}/{image_id}"
+        canvas_id = f"{base_uri}/canvas/{canvas_image_id}"
+        image_service_id = f"{base_image_uri}/{service_image_id}"
 
         canvas = manifest.make_canvas(id=canvas_id, label=f"Page {idx + 1}")
 
@@ -178,7 +182,8 @@ def generate_iiif(
         base_uri=Constants.DEFAULT_BASE_URI,
         base_image_uri=None,
         output_path=None,
-        tile_size=Constants.DEFAULT_TILE_SIZE
+        tile_size=Constants.DEFAULT_TILE_SIZE,
+        use_external_image_server=False
 ):
     """
     生成IIIF资源，包括图像瓦片和Manifest文件。
@@ -193,21 +198,30 @@ def generate_iiif(
 
     # --- 2. 路径和URI计算 ---
     paths = _get_iiif_paths(output_path, base_uri, collection_label,
-                            issue_number, base_image_uri)
+                            issue_number, base_image_uri, external_mode=use_external_image_server)
 
     # --- 3. 生成图像瓦片 ---
-    print("开始生成图像瓦片...")
-    if not _generate_image_tiles(images, paths["image_dir"],
-                                 paths["base_image_uri"], tile_size):
-        print("错误：图像瓦片生成失败。")
-        return None
+    if not use_external_image_server:
+        print("开始生成图像瓦片...")
+        if not _generate_image_tiles(images, paths["image_dir"],
+                                     paths["base_image_uri"], tile_size):
+            print("错误：图像瓦片生成失败。")
+            return None
+    else:
+        print("外部图像服务器模式：跳过图像瓦片生成")
 
     # --- 4. 创建Manifest并添加内容 ---
     print("开始创建IIIF Manifest...")
     manifest = _create_manifest(paths["manifest_id"], manifest_label,
                                 manifest_summary, pdf, metadata)
-    _add_canvases_to_manifest(manifest, images, base_uri,
-                              paths["base_image_uri"], tile_size)
+    _add_canvases_to_manifest(
+        manifest,
+        images,
+        base_uri,
+        paths["base_image_uri"],
+        tile_size,
+        include_filename_extension=use_external_image_server,
+    )
 
     # --- 5. 保存 Manifest 文件 ---
     paths["manifest_dir"].mkdir(parents=True, exist_ok=True)

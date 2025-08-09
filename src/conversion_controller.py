@@ -122,6 +122,10 @@ class Converter:
             # 开始记录日志
             self.logger.start_logging(self.config)
             
+            # 在启动并发前清空并初始化收集容器与锁
+            self._batch_manifest_infos = []
+            self._batch_collect_lock = threading.Lock()
+
             # 运行批处理（扫描、过滤、并发转换）
             batch_result = run_batch(
                 config=self.config,
@@ -152,9 +156,7 @@ class Converter:
             original_stdout = self.logger.redirect_stdout()
             
             try:
-                # 每次批处理前清空收集容器（run_batch 内部已完成并发转换与计数统计）
-                self._batch_manifest_infos = []
-                # 注意：manifest_info 的收集仍在 convert_single_pdf 内部完成
+                # 注意：manifest_info 的收集已在 convert_single_pdf 并发过程中完成
                 
                 # 记录批处理完成信息
                 self.logger.log_message(f"批处理转换完成!")

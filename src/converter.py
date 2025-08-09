@@ -172,6 +172,8 @@ class Converter:
                 successful_conversions = 0
                 failed_conversions = 0
                 
+                # 每次批处理前清空收集容器
+                self._batch_manifest_infos = []
                 with concurrent.futures.ThreadPoolExecutor(max_workers=self.config.max_concurrent_jobs.get()) as executor:
                     # 提交所有任务（仅处理未处理的文件）
                     future_to_pdf = {executor.submit(self.convert_single_pdf, pdf_file, i+1, len(unprocessed_files)): pdf_file 
@@ -197,6 +199,26 @@ class Converter:
                 self.logger.log_message(f"成功: {successful_conversions} 个文件")
                 self.logger.log_message(f"失败: {failed_conversions} 个文件")
                 self.logger.log_message(f"输出位置: {Path(self.config.output_dir.get()).absolute()}")
+
+                # 在主线程一次性更新报刊 Collection，避免并发覆盖
+                try:
+                    if self._batch_manifest_infos:
+                        self.logger.log_message("批量更新报刊Collection...")
+                        # collection_label 一致性：批处理文件夹下同一报刊
+                        sample_pdf = unprocessed_files[0]
+                        collection_label = Path(sample_pdf).parent.name
+                        collection_slug = to_pinyin(collection_label)
+                        collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
+
+                        for manifest_info in self._batch_manifest_infos:
+                            update_newspaper_collection(
+                                collection_path=collection_path,
+                                collection_label=collection_label,
+                                manifest_info=manifest_info,
+                                base_uri=self.config.base_uri.get(),
+                            )
+                except Exception as batch_update_error:
+                    self.logger.log_message(f"批量更新报刊Collection失败: {batch_update_error}")
                 
                 # 显示完成消息
                 import tkinter.messagebox as messagebox
@@ -270,7 +292,21 @@ class Converter:
                 metadata=file_metadata,
                 manifest_label=file_manifest_label,
                 manifest_summary=file_manifest_summary,
+                update_collection=False,
             )
+
+            # 成功则收集 manifest_info，供批量一次性写入集合
+            if result.get("success") and result.get("manifest_info"):
+                try:
+                    if not hasattr(self, "_batch_manifest_infos"):
+                        self._batch_manifest_infos = []
+                    if not hasattr(self, "_batch_collect_lock"):
+                        import threading as _threading
+                        self._batch_collect_lock = _threading.Lock()
+                    with self._batch_collect_lock:
+                        self._batch_manifest_infos.append(result["manifest_info"])
+                except Exception as collect_error:
+                    self.logger.log_message(f"收集 manifest 信息失败: {collect_error}")
 
             return bool(result.get("success"))
                 
@@ -278,7 +314,7 @@ class Converter:
             self.logger.log_message(f"转换 {pdf_file.name} 时发生错误: {str(e)}")
             return False
 
-    def _process_pdf(self, pdf_path, collection_label, issue_number, metadata, manifest_label, manifest_summary):
+    def _process_pdf(self, pdf_path, collection_label, issue_number, metadata, manifest_label, manifest_summary, update_collection=True):
         """
         纯业务处理：提取图像、生成IIIF、更新集合、清理临时目录。
         返回结构: {"success": bool, "image_count": int, "manifest_info": dict|None}
@@ -344,16 +380,17 @@ class Converter:
             use_external_image_server=use_external,
         )
 
-        # 更新报纸集合
-        self.logger.log_message("更新报刊Collection...")
-        collection_slug = to_pinyin(collection_label)
-        collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
-        update_newspaper_collection(
-            collection_path=collection_path,
-            collection_label=collection_label,
-            manifest_info=manifest_info,
-            base_uri=self.config.base_uri.get(),
-        )
+        # 更新报纸集合（允许批处理时跳过，避免并发写入竞争）
+        if update_collection:
+            self.logger.log_message("更新报刊Collection...")
+            collection_slug = to_pinyin(collection_label)
+            collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
+            update_newspaper_collection(
+                collection_path=collection_path,
+                collection_label=collection_label,
+                manifest_info=manifest_info,
+                base_uri=self.config.base_uri.get(),
+            )
 
         # 清理临时目录
         if temp_dir and temp_dir.exists():

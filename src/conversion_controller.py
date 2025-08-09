@@ -262,13 +262,21 @@ class Converter:
             # 成功则收集 manifest_info，供批量一次性写入集合
             if result.get("success") and result.get("manifest_info"):
                 try:
-                    if not hasattr(self, "_batch_manifest_infos"):
+                    # 依赖主线程预先初始化的容器与锁，避免在子线程中懒创建引入竞态
+                    infos = getattr(self, "_batch_manifest_infos", None)
+                    lock = getattr(self, "_batch_collect_lock", None)
+                    if infos is None:
+                        # 理论不应发生；做容错处理并记录
                         self._batch_manifest_infos = []
-                    if not hasattr(self, "_batch_collect_lock"):
-                        import threading as _threading
-                        self._batch_collect_lock = _threading.Lock()
-                    with self._batch_collect_lock:
-                        self._batch_manifest_infos.append(result["manifest_info"])
+                        infos = self._batch_manifest_infos
+                        self.logger.log_message("警告: 收集容器未初始化，已临时创建")
+                    if lock is not None:
+                        with lock:
+                            infos.append(result["manifest_info"])
+                    else:
+                        # 无锁保护（仅容错），避免竞态但尽量不中断
+                        self.logger.log_message("警告: 收集锁未初始化，未加锁直接追加，可能存在竞态风险")
+                        infos.append(result["manifest_info"])
                 except Exception as collect_error:
                     self.logger.log_message(f"收集 manifest 信息失败: {collect_error}")
 

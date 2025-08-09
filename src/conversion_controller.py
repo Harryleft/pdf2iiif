@@ -6,10 +6,15 @@ import tkinter.messagebox as messagebox
 import re
 
 # 导入原有的功能函数（统一绝对导入）
-from src.utils import extract_images_from_pdf, update_newspaper_collection
-from src.iiif_generator import generate_iiif
+from src.utils import update_newspaper_collection
 from src.utils import to_pinyin, ensure_dirs
-from src.config import PathConfig
+from src.conversion_core import (
+    extract_images as core_extract_images,
+    persist_if_external as core_persist_if_external,
+    compute_base_image_uri as core_compute_base_image_uri,
+    generate_manifest as core_generate_manifest,
+    cleanup_temp as core_cleanup_temp,
+)
 
 
 class Converter:
@@ -306,22 +311,24 @@ class Converter:
         返回结构: {"success": bool, "image_count": int, "manifest_info": dict|None}
         """
         # 1) 提取图像
-        images, temp_dir = self._extract_images(pdf_path)
+        images, temp_dir = core_extract_images(self.logger, pdf_path)
         if not images:
             return {"success": False, "image_count": 0, "manifest_info": None}
 
         # 2) 外部模式下持久化
         use_external = bool(getattr(self.config, 'use_external_image_server').get())
         if use_external:
-            ok, images = self._persist_if_external(images, collection_label, issue_number)
+            ok, images = core_persist_if_external(self.logger, self.config, images, collection_label, issue_number)
             if not ok:
                 return {"success": False, "image_count": 0, "manifest_info": None}
 
         # 3) 计算 base_image_uri
-        base_image_uri = self._compute_base_image_uri(use_external)
+        base_image_uri = core_compute_base_image_uri(self.config, use_external)
 
         # 4) 生成 Manifest
-        manifest_info = self._generate_manifest(
+        manifest_info = core_generate_manifest(
+            logger=self.logger,
+            config=self.config,
             images=images,
             pdf=pdf_path,
             collection_label=collection_label,
@@ -338,7 +345,7 @@ class Converter:
             self._update_collection_single(collection_label, manifest_info)
 
         # 6) 清理临时目录
-        self._cleanup_temp(temp_dir)
+        core_cleanup_temp(self.logger, temp_dir)
 
         return {"success": True, "image_count": len(images), "manifest_info": manifest_info}
 
@@ -361,60 +368,6 @@ class Converter:
         if not Path(pdf).exists():
             return False, "选择的PDF文件不存在"
         return True, None
-
-    def _extract_images(self, pdf_path):
-        self.logger.log_message("从PDF提取图像...")
-        images = extract_images_from_pdf(pdf_path)
-        if not images:
-            self.logger.log_message("警告: 没有从PDF中提取到图像")
-            return [], None
-        self.logger.log_message(f"成功提取 {len(images)} 个图像")
-        temp_dir = images[0].parent if images else None
-        return images, temp_dir
-
-    def _persist_if_external(self, images, collection_label, issue_number):
-        try:
-            collection_slug = to_pinyin(collection_label)
-            issue_slug = to_pinyin(issue_number)
-            raw_root = Path(self.config.output_dir.get()) / PathConfig.RAW_IMAGES_DIR_NAME / collection_slug / issue_slug
-            raw_root.mkdir(parents=True, exist_ok=True)
-            self.logger.log_message(f"外部图像服务器模式：持久化拆分图像到 {raw_root}")
-            import shutil
-            persisted_images = []
-            for img in images:
-                target = raw_root / img.name
-                shutil.copy2(img, target)
-                persisted_images.append(target)
-            return True, persisted_images
-        except Exception as persist_error:
-            self.logger.log_message(f"持久化拆分图像失败: {persist_error}")
-            return False, []
-
-    def _compute_base_image_uri(self, use_external):
-        if not use_external:
-            return self.config.base_image_uri.get()
-        cantaloupe_base = getattr(self.config, 'cantaloupe_base_url').get()
-        ver_major = str(self.config.api_version.get()).split('.')[0]
-        if not ver_major:
-            ver_major = '3'
-        return f"{cantaloupe_base}/iiif/{ver_major}"
-
-    def _generate_manifest(self, images, pdf, collection_label, issue_number, metadata, manifest_label, manifest_summary, base_image_uri, use_external):
-        self.logger.log_message("生成IIIF清单和瓦片/服务...")
-        return generate_iiif(
-            images=images,
-            pdf=pdf,
-            collection_label=collection_label,
-            issue_number=issue_number,
-            metadata=metadata,
-            manifest_label=manifest_label,
-            manifest_summary=manifest_summary,
-            base_uri=self.config.base_uri.get(),
-            base_image_uri=base_image_uri,
-            output_path=self.config.output_dir.get(),
-            tile_size=self.config.tile_size.get(),
-            use_external_image_server=use_external,
-        )
 
     def _update_collection_single(self, collection_label, manifest_info):
         self.logger.log_message("更新报刊Collection...")
@@ -446,11 +399,4 @@ class Converter:
                 base_uri=self.config.base_uri.get(),
             )
 
-    def _cleanup_temp(self, temp_dir):
-        if temp_dir and temp_dir.exists():
-            try:
-                import shutil
-                shutil.rmtree(temp_dir)
-                self.logger.log_message(f"已清理临时目录: {temp_dir}")
-            except Exception as cleanup_error:
-                self.logger.log_message(f"清理临时目录失败: {cleanup_error}")
+    

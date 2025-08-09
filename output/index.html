@@ -38,13 +38,21 @@
   </div>
 
   <script>
+    function getParam(key){
+      const u = new URL(location.href);
+      return u.searchParams.get(key);
+    }
+
     function getBaseUrl(){
+      const base = getParam('base');
+      if(base) return base.replace(/\/$/, '');
       const isLocal = ['localhost','127.0.0.1',''].includes(location.hostname);
       return isLocal ? 'http://localhost:8000' : 'https://harryleft.github.io';
     }
 
     async function loadCatalog(){
-      const url = `${getBaseUrl()}/iiif/shenghuozhoukan/collection.json`;
+      const collectionPath = getParam('collection') || 'iiif/shenghuozhoukan/collection.json';
+      const url = `${getBaseUrl()}/${collectionPath.replace(/^\//,'')}`;
       try{
         const r = await fetch(url);
         if(!r.ok) throw new Error(r.statusText);

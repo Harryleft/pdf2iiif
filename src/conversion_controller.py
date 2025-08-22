@@ -248,11 +248,17 @@ class Converter:
             pdf_path = Path(pdf_file)
             self.logger.log_message(f"[{current_index}/{total_count}] 开始处理: {pdf_path.name}")
             
-            # 计算文件特定参数并复用内部处理函数
+            # 使用新的LabelGenerator计算文件特定参数
+            from src.manifest import LabelGenerator
+            label_generator = LabelGenerator()
+            
             file_issue_number = pdf_path.stem
             file_collection_label = pdf_path.parent.name
-            file_manifest_label = f"{file_collection_label} - {file_issue_number}"
-            file_manifest_summary = f"{file_collection_label} - {file_issue_number}"
+            
+            # 生成标准化的标签和摘要
+            batch_labels = label_generator.generate_batch_labels(file_collection_label, file_issue_number)
+            file_manifest_label = batch_labels['label']
+            file_manifest_summary = batch_labels['summary']
 
             file_metadata = list(self.config.metadata)
             if not any(item[0] == '来源文件' for item in file_metadata):

@@ -12,6 +12,15 @@ class MetadataView:
         self.tree = None
         self.key_entry = None
         self.value_entry = None
+        self._metadata_manager = None  # 延迟初始化
+    
+    @property
+    def metadata_manager(self):
+        """获取元数据管理器实例"""
+        if self._metadata_manager is None:
+            from src.manifest import MetadataManager
+            self._metadata_manager = MetadataManager()
+        return self._metadata_manager
 
     def build(self):
         # 主容器
@@ -59,32 +68,51 @@ class MetadataView:
 
     # 逻辑方法
     def load_to_tree(self):
+        """加载元数据到树形视图"""
         self.tree.delete(*self.tree.get_children())
-        for key, value in self.config.metadata:
-            self.tree.insert("", tk.END, values=(key, value))
+        
+        # 使用MetadataManager标准化元数据
+        standardized = self.metadata_manager.standardize_metadata(self.config.metadata)
+        for item in standardized:
+            self.tree.insert("", tk.END, values=(item['label'], item['value']))
 
     def add_or_update(self):
-        key = self.key_entry.get()
-        value = self.value_entry.get()
+        """添加或更新元数据项"""
+        key = self.key_entry.get().strip()
+        value = self.value_entry.get().strip()
+        
         if not key:
-            messagebox.showwarning("输入错误", "元数据“键”不能为空。")
+            messagebox.showwarning("输入错误", "元数据\"键\"不能为空。")
             return
-        keys = [item[0] for item in self.config.metadata]
-        if key in keys:
-            idx = keys.index(key)
-            self.config.metadata[idx] = (key, value)
-        else:
-            self.config.metadata.append((key, value))
+        
+        # 创建临时元数据项进行验证
+        temp_metadata = self.config.metadata + [(key, value)]
+        validation_result = self.metadata_manager.validate_metadata(temp_metadata)
+        
+        if not validation_result['valid']:
+            messagebox.showwarning("验证错误", "\n".join(validation_result['errors']))
+            return
+        
+        # 使用验证通过的标准化元数据
+        self.config.metadata = self.metadata_manager.export_to_tuples(validation_result['standardized'])
         self.load_to_tree()
         self.clear_entries()
 
     def remove_selected(self):
+        """删除选中的元数据项"""
         sel = self.tree.selection()
         if not sel:
             messagebox.showwarning("没有选中", "请先选择要删除的元数据项。")
             return
+        
         selected_key = self.tree.item(sel, "values")[0]
-        self.config.metadata = [item for item in self.config.metadata if item[0] != selected_key]
+        
+        # 使用MetadataManager移除指定标签的元数据
+        self.config.metadata = self.metadata_manager.export_to_tuples(
+            self.metadata_manager.remove_metadata_by_labels(
+                self.config.metadata, [selected_key]
+            )
+        )
         self.load_to_tree()
         self.clear_entries()
 

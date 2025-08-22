@@ -2,7 +2,8 @@ import json
 from pathlib import Path
 from iiif import IIIFStatic
 from iiif_prezi3 import Manifest, config
-from src.config import Constants, PathConfig, IIIFConfig
+from src.config import PathConfig, IIIFConfig
+from src.manifest import ManifestFieldManager
 from src.utils import to_pinyin
 import math
 from PIL import Image
@@ -42,13 +43,17 @@ def _get_iiif_paths(output_path, base_uri, collection_label, issue_number,
 def _generate_image_tiles(images, image_dir, base_image_uri, tile_size):
     """使用IIIFStatic生成图像瓦片。"""
     image_dir.mkdir(parents=True, exist_ok=True)
+    
+    # 获取Manifest字段管理器
+    field_manager = ManifestFieldManager()
+    
     try:
         tile_generator = IIIFStatic(
             dst=str(image_dir),
             prefix=base_image_uri,
             tilesize=tile_size,
-            api_version=IIIFConfig.API_VERSION,
-            extras=IIIFConfig.THUMBNAIL_EXTRAS
+            api_version=field_manager.API_VERSION,
+            extras=field_manager.THUMBNAIL_EXTRAS
         )
     except Exception as e:
         print(f"创建 IIIFStatic 时出错: {e}")
@@ -73,44 +78,19 @@ def _generate_image_tiles(images, image_dir, base_image_uri, tile_size):
 
 
 def _create_manifest(manifest_id, label, summary, pdf_path, metadata):
-    """创建一个基本的IIIF Manifest对象并填充元数据。"""
-    if isinstance(label, str):
-        label_dict = {IIIFConfig.LANGUAGE: [label]}
-    else:
-        label_dict = label
-
-    manifest = Manifest(id=manifest_id, label=label_dict)
+    """使用ManifestFieldManager创建一个完整的IIIF Manifest对象。"""
+    # 创建Manifest字段管理器
+    field_manager = ManifestFieldManager()
     
-    # 设置许可证
-    manifest.license = IIIFConfig.LICENSE
+    # 使用管理器创建Manifest
+    manifest = field_manager.create_manifest(
+        manifest_id=manifest_id,
+        label=label,
+        summary=summary,
+        pdf_path=pdf_path,
+        metadata=metadata
+    )
     
-    # 设置提供者信息
-    manifest.requiredStatement = IIIFConfig.REQUIRED_STATEMENT
-    
-    # 设置阅读行为
-    manifest.behavior = IIIFConfig.BEHAVIOR
-    
-    # 设置阅读方向
-    manifest.viewingDirection = IIIFConfig.VIEWING_DIRECTION
-
-    # 设置提供者
-    manifest.provider = IIIFConfig.PROVIDER
-
-    # 设置参考链接
-    manifest.seeAlso = IIIFConfig.SEE_ALSO
-    
-    # 添加卷/期元数据
-    pdf_name = Path(pdf_path).stem
-    manifest.add_metadata(label="卷/期", value=pdf_name)
-
-    if metadata:
-        for item in metadata:
-            if isinstance(item, dict):
-                manifest.add_metadata(label=item.get('label', ''),
-                                      value=item.get('value', ''))
-            elif isinstance(item, (list, tuple)) and len(item) == 2:
-                manifest.add_metadata(label=item[0], value=item[1])
-
     return manifest
 
 
@@ -166,10 +146,13 @@ def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri,
         )
 
         image_body = anno_page.items[0].body
+        # 获取Manifest字段管理器
+        field_manager = ManifestFieldManager()
+        
         image_body.make_service(
             id=image_service_id,
-            type=IIIFConfig.IMAGE_SERVICE_TYPE,
-            profile=IIIFConfig.IMAGE_SERVICE_LEVEL
+            type=field_manager.IMAGE_SERVICE_TYPE,
+            profile=field_manager.IMAGE_SERVICE_LEVEL
         )
 
         canvas.thumbnail = [{
@@ -178,8 +161,8 @@ def _add_canvases_to_manifest(manifest, images, base_uri, base_image_uri,
             "format": "image/jpeg",
             "service": [{
                 "id": image_service_id,
-                "type": Constants.IIIF_CONFIG["image_service_type"],
-                "profile": Constants.IIIF_CONFIG["image_service_level"]
+                "type": field_manager.IMAGE_SERVICE_TYPE,
+                "profile": field_manager.IMAGE_SERVICE_LEVEL
             }]
         }]
 
@@ -189,12 +172,12 @@ def generate_iiif(
         collection_label,
         issue_number,
         metadata,
-        manifest_label=Constants.DEFAULT_MANIFEST_LABEL,
-        manifest_summary=Constants.DEFAULT_MANIFEST_SUMMARY,
-        base_uri=Constants.DEFAULT_BASE_URI,
+        manifest_label=None,
+        manifest_summary=None,
+        base_uri=None,
         base_image_uri=None,
         output_path=None,
-        tile_size=Constants.DEFAULT_TILE_SIZE,
+        tile_size=None,
         use_external_image_server=False
 ):
     """
@@ -202,8 +185,18 @@ def generate_iiif(
     此函数编排了路径计算、瓦片生成和Manifest构建等步骤。
     """
     # --- 1. 基础配置 ---
+    field_manager = ManifestFieldManager()
+    
+    # 设置默认值
+    if manifest_label is None:
+        manifest_label = field_manager.DEFAULT_MANIFEST_LABEL
+    if manifest_summary is None:
+        manifest_summary = field_manager.DEFAULT_MANIFEST_SUMMARY
+    if tile_size is None:
+        tile_size = 512  # 保持原有默认值
+    
     config.configs[
-        'helpers.auto_fields.AutoLang'].auto_lang = IIIFConfig.LANGUAGE
+        'helpers.auto_fields.AutoLang'].auto_lang = field_manager.LANGUAGE
 
     if output_path is None:
         output_path = PathConfig.DEFAULT_OUTPUT_DIR

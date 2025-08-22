@@ -14,58 +14,76 @@ class PathConfig:
     DEFAULT_OUTPUT_DIR = str(PROJECT_ROOT / "output")
 
 
+# 为了向后兼容，保留IIIFConfig类但使用ManifestFieldManager的常量
 class IIIFConfig:
-    # IIIF Presentation API 版本
-    API_VERSION = "3.0"
+    """IIIF配置类 - 现在使用ManifestFieldManager的常量"""
+    
+    def __init__(self):
+        # 延迟导入以避免循环依赖
+        from src.manifest import ManifestFieldManager
+        self._field_manager = ManifestFieldManager()
+    
+    @property
+    def API_VERSION(self):
+        return self._field_manager.API_VERSION
+    
+    @property
+    def LANGUAGE(self):
+        return self._field_manager.LANGUAGE
+    
+    @property
+    def LICENSE(self):
+        return self._field_manager.LICENSE
+    
+    @property
+    def IMAGE_SERVICE_TYPE(self):
+        return self._field_manager.IMAGE_SERVICE_TYPE
+    
+    @property
+    def IMAGE_SERVICE_LEVEL(self):
+        return self._field_manager.IMAGE_SERVICE_LEVEL
+    
+    @property
+    def DEFAULT_MANIFEST_LABEL(self):
+        return self._field_manager.DEFAULT_MANIFEST_LABEL
+    
+    @property
+    def DEFAULT_MANIFEST_SUMMARY(self):
+        return self._field_manager.DEFAULT_MANIFEST_SUMMARY
+    
+    @property
+    def REQUIRED_STATEMENT(self):
+        return self._field_manager.REQUIRED_STATEMENT
+    
+    @property
+    def PROVIDER(self):
+        return self._field_manager.PROVIDER
+    
+    @property
+    def SEE_ALSO(self):
+        return self._field_manager.SEE_ALSO
+    
+    @property
+    def BEHAVIOR(self):
+        return self._field_manager.BEHAVIOR
+    
+    @property
+    def VIEWING_DIRECTION(self):
+        return self._field_manager.VIEWING_DIRECTION
+    
+    @property
+    def THUMBNAIL_EXTRAS(self):
+        return self._field_manager.THUMBNAIL_EXTRAS
 
-    # 默认语言
-    LANGUAGE = "zh"
 
-    # 默认权限/许可信息
-    LICENSE = "https://rightsstatements.org/vocab/CNE/1.0/"
+# 全局实例，用于向后兼容
+_iiif_config_instance = IIIFConfig()
 
-    # 图像服务类型和级别
-    IMAGE_SERVICE_TYPE = "ImageService3"
-    IMAGE_SERVICE_LEVEL = "level0"
-
-    # 默认的Manifest标签和摘要
-    DEFAULT_MANIFEST_LABEL = "PDF转换的IIIF清单"
-    DEFAULT_MANIFEST_SUMMARY = "由PDF生成的IIIF清单"
-
-    # 提供者信息
-    REQUIRED_STATEMENT = {
-        "label": {"zh-CN": ["提供者"]},
-        "value": {"zh-CN": [
-            "本资源来自韬奋纪念馆，供上海图书馆开放数据竞赛研究与展示使用。"]}
-    }
-
-    PROVIDER = {
-        "id": "https://zoutaofen.com",
-        "type": "Agent",
-        "label": {"zh-CN": ["韬奋纪念馆"]}
-    }
-
-    SEE_ALSO = [
-        {
-            "id": "https://www.zoutaofen.com/resource/show/101.html",
-            "type": "Dataset",
-            "label": {"zh-CN": ["主要刊物"]},
-            "format": "text/html"
-        }
-    ]
-
-    # 阅读行为
-    BEHAVIOR = ["paged"]
-
-    # 阅读方向
-    VIEWING_DIRECTION = "left-to-right"
-
-    # IIIFStatic 生成器额外生成的缩略图尺寸
-    THUMBNAIL_EXTRAS = [
-        '/full/90,/0/default.jpg',
-        '/full/200,/0/default.jpg',
-        '/full/max/0/default.jpg'
-    ]
+# 提供类级别的属性访问
+for attr in ['API_VERSION', 'LANGUAGE', 'LICENSE', 'IMAGE_SERVICE_TYPE', 'IMAGE_SERVICE_LEVEL',
+            'DEFAULT_MANIFEST_LABEL', 'DEFAULT_MANIFEST_SUMMARY', 'REQUIRED_STATEMENT', 
+            'PROVIDER', 'SEE_ALSO', 'BEHAVIOR', 'VIEWING_DIRECTION', 'THUMBNAIL_EXTRAS']:
+    setattr(IIIFConfig, attr, getattr(_iiif_config_instance, attr))
 
 
 class Constants:
@@ -412,26 +430,48 @@ class AppConfig:
     def parse_pdf_path(self, pdf_path):
         """从PDF路径中解析报刊名称和期次号"""
         try:
+            # 使用新的LabelGenerator
+            from src.manifest import LabelGenerator
+            label_generator = LabelGenerator()
+            
             path = Path(pdf_path)
             self.issue_number.set(path.stem)  # 文件名作为期次号
             self.collection_label.set(path.parent.name)  # 父目录作为报刊名称
-            self.update_manifest_label_from_pdf()
+            
+            # 使用LabelGenerator生成标签
+            generated_label = label_generator.generate_from_pdf_path(pdf_path)
+            self.manifest_label.set(generated_label)
+            
             self.add_default_metadata()
         except Exception as e:
             print(f"解析PDF路径时出错: {e}")
 
     def add_default_metadata(self):
         """添加默认元数据"""
-        # 避免重复添加
-        if not any(item[0] == '来源' for item in self.metadata):
-            self.metadata.append(('来源', '韬奋纪念馆'))
+        # 使用新的MetadataManager
+        from src.manifest import MetadataManager
+        metadata_manager = MetadataManager()
+        
+        # 获取标准化后的默认元数据
+        default_metadata = metadata_manager.get_default_metadata()
+        
+        # 检查是否已存在默认元数据
+        existing_labels = {item[0] for item in self.metadata}
+        for item in default_metadata:
+            if item['label'] not in existing_labels:
+                self.metadata.append((item['label'], item['value']))
 
     def update_manifest_label_from_pdf(self):
         """根据解析出的信息更新清单标签"""
         collection = self.collection_label.get()
         issue = self.issue_number.get()
         if collection and issue:
-            self.manifest_label.set(f"{collection} - {issue}")
+            # 使用新的LabelGenerator
+            from src.manifest import LabelGenerator
+            label_generator = LabelGenerator()
+            
+            batch_labels = label_generator.generate_batch_labels(collection, issue)
+            self.manifest_label.set(batch_labels['label'])
 
     def get_settings_preview(self):
         """获取设置预览文本"""

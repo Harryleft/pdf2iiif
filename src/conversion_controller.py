@@ -7,6 +7,7 @@ import re
 # 导入原有的功能函数（统一绝对导入）
 from src.utils import update_newspaper_collection
 from src.utils import to_pinyin, ensure_dirs
+from src.config import PathConfig
 from src.conversion_core import (
     extract_images as core_extract_images,
     persist_if_external as core_persist_if_external,
@@ -181,7 +182,7 @@ class Converter:
                         sample_pdf = unprocessed_files[0]
                         collection_label = Path(sample_pdf).parent.name
                         collection_slug = to_pinyin(collection_label)
-                        collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
+                        collection_path = Path(self.config.output_dir.get()) / 'iiif' / PathConfig.MANIFEST_DIR_NAME / collection_slug / 'collection.json'
 
                         for manifest_info in batch_manifest_infos:
                             update_newspaper_collection(
@@ -385,7 +386,7 @@ class Converter:
     def _update_collection_single(self, collection_label, manifest_info):
         self.logger.log_message("更新报刊Collection...")
         collection_slug = to_pinyin(collection_label)
-        collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
+        collection_path = Path(self.config.output_dir.get()) / 'iiif' / PathConfig.MANIFEST_DIR_NAME / collection_slug / 'collection.json'
         update_newspaper_collection(
             collection_path=collection_path,
             collection_label=collection_label,
@@ -403,7 +404,7 @@ class Converter:
         except Exception as sort_error:
             self.logger.log_message(f"排序清单条目失败，按原顺序写入: {sort_error}")
         collection_slug = to_pinyin(collection_label)
-        collection_path = Path(self.config.output_dir.get()) / 'iiif' / collection_slug / 'collection.json'
+        collection_path = Path(self.config.output_dir.get()) / 'iiif' / PathConfig.MANIFEST_DIR_NAME / collection_slug / 'collection.json'
         for manifest_info in manifest_infos:
             update_newspaper_collection(
                 collection_path=collection_path,

@@ -20,15 +20,16 @@ def _get_iiif_paths(output_path, base_uri, collection_label, issue_number,
     issue_slug = to_pinyin(issue_number)
 
     output_dir = Path(output_path)
-    image_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug / PathConfig.IMAGES_DIR_NAME
-    manifest_dir = output_dir / PathConfig.IIIF_DIR_NAME / collection_slug / issue_slug
+    # 新的分离路径结构
+    image_dir = output_dir / PathConfig.IIIF_DIR_NAME / PathConfig.IMAGES_DIR_NAME / collection_slug / issue_slug / PathConfig.IMAGE_SUBDIR_NAME
+    manifest_dir = output_dir / PathConfig.IIIF_DIR_NAME / PathConfig.MANIFEST_DIR_NAME / collection_slug / issue_slug
 
     if external_mode:
         # 外部模式下 base_image_uri 表示图像 API 的根：{cantaloupe}/iiif/{ver_major}
         base_image_uri = f"{base_image_uri_prefix}"
     else:
-        base_image_uri = f"{base_image_uri_prefix}/{collection_slug}/{issue_slug}/{PathConfig.IMAGES_DIR_NAME}"
-    manifest_id = f"{base_uri}/{collection_slug}/{issue_slug}/{PathConfig.MANIFEST_FILENAME}"
+        base_image_uri = f"{base_image_uri_prefix}/{PathConfig.IMAGES_DIR_NAME}/{collection_slug}/{issue_slug}/{PathConfig.IMAGE_SUBDIR_NAME}"
+    manifest_id = f"{base_uri}/{PathConfig.MANIFEST_DIR_NAME}/{collection_slug}/{issue_slug}/{PathConfig.MANIFEST_FILENAME}"
     manifest_file = manifest_dir / PathConfig.MANIFEST_FILENAME
 
     return {

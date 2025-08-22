@@ -7,8 +7,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 class PathConfig:
     IIIF_DIR_NAME = "iiif"
+    MANIFEST_DIR_NAME = "manifest"
     IMAGES_DIR_NAME = "images"
     RAW_IMAGES_DIR_NAME = "raw_images"
+    IMAGE_SUBDIR_NAME = "00"  # 图像子目录名称
     COLLECTION_FILENAME = "collection.json"
     MANIFEST_FILENAME = "manifest.json"
     DEFAULT_OUTPUT_DIR = str(PROJECT_ROOT / "output")
@@ -130,10 +132,10 @@ class Constants:
     # IIIF配置字典
     IIIF_CONFIG = {
         # 语言配置
-        "language": "zh-CN",
+        "language": "zh-Hans",
 
         # 权限配置
-        "rights": "http://rightsstatements.org/vocab/NoC-CR/1.0/",
+        "rights": "https://rightsstatements.org/vocab/NoC-CR/1.0/",
 
         # 图像服务配置
         "image_service_type": "ImageService3",

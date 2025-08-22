@@ -1,5 +1,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
+from typing import Optional, Callable, Any
+
 from src.config import Constants
 from src.ui.basic_settings import BasicSettingsView
 from src.ui.data_service import DialogService
@@ -12,21 +14,37 @@ from src.ui.ui_actions import UIActions
 
 class UIBuilder:
     """UI构建器，负责创建和管理UI组件"""
-    def __init__(self, root, config, log_manager):
+    
+    def __init__(self, root: tk.Tk, config: Any, log_manager: Any) -> None:
+        """初始化UI构建器
+        
+        Args:
+            root: 主窗口实例
+            config: 配置管理器实例
+            log_manager: 日志管理器实例
+        """
         self.root = root
         self.config = config
         self.log_manager = log_manager
-        self.convert_button = None
+        self.convert_button: Optional[ttk.Button] = None
         self.progress = None
-        self.on_convert_click = None  # 转换按钮点击回调函数
+        self.on_convert_click: Optional[Callable] = None
+        
         # 单例注入：对话框与设置IO服务
         self.dialog = DialogService(self.root)
         self.settings_io = SettingsIO(self.config, self.dialog)
+        
         # 集中动作管理
         self.actions = UIActions(self.root, self.config, self.log_manager, self.dialog, self.settings_io)
+        
+        # 视图组件
+        self._basic_view: Optional[BasicSettingsView] = None
+        self._advanced_view: Optional[AdvancedSettingsView] = None
+        self._metadata_view: Optional[MetadataView] = None
+        self._status: Optional[StatusBar] = None
 
-    def setup_main_window(self):
-        """设置主窗口"""
+    def setup_main_window(self) -> None:
+        """设置主窗口并创建所有UI组件"""
         self.root.title(Constants.WINDOW_TITLE)
         self.root.geometry(f"{Constants.WINDOW_WIDTH}x{Constants.WINDOW_HEIGHT}")
         self.root.minsize(Constants.MIN_WINDOW_WIDTH, Constants.MIN_WINDOW_HEIGHT)
@@ -85,48 +103,58 @@ class UIBuilder:
         # 设置窗口居中
         self.center_window()
 
-    def create_menu(self):
-        """创建菜单栏"""
-        class _Actions:
-            def __init__(self, outer):
+    def create_menu(self) -> None:
+        """创建菜单栏并绑定动作"""
+        class _MenuActions:
+            """菜单动作包装器，提供统一的菜单动作接口"""
+            def __init__(self, outer: 'UIBuilder'):
                 self.browse_pdf = outer.browse_pdf
                 self.reset_settings = outer.actions.reset_settings
                 self.export_settings = outer.actions.export_settings
                 self.import_settings = outer.actions.import_settings
                 self.show_about = outer.actions.show_about
 
-        MenuBuilder(self.root, _Actions(self)).build()
+        MenuBuilder(self.root, _MenuActions(self)).build()
 
-    def setup_basic_tab(self, parent):
+    def setup_basic_tab(self, parent: ttk.Frame) -> None:
         """设置基本设置标签页（委托给 BasicSettingsView）"""
         view = BasicSettingsView(parent, self.config, self.dialog)
         view.build()
         self._basic_view = view
 
-    def setup_advanced_tab(self, parent):
+    def setup_advanced_tab(self, parent: ttk.Frame) -> None:
         """设置高级设置标签页（委托给 AdvancedSettingsView）"""
         view = AdvancedSettingsView(parent, self.config, self.log_manager)
         view.build()
         self._advanced_view = view
 
     # 代理旧接口到新视图
-    def on_mode_change(self):
+    def on_mode_change(self) -> None:
+        """模式变更处理（代理到 BasicSettingsView）"""
         if hasattr(self, '_basic_view'):
             self._basic_view.on_mode_change()
-    def browse_input(self):
+
+    def browse_input(self) -> None:
+        """浏览输入文件（代理到 BasicSettingsView）"""
         if hasattr(self, '_basic_view'):
             self._basic_view.browse_input()
-    def browse_pdf(self):
+
+    def browse_pdf(self) -> None:
+        """浏览PDF文件（代理到 BasicSettingsView）"""
         if hasattr(self, '_basic_view'):
             self._basic_view.browse_pdf()
-    def browse_folder(self):
+
+    def browse_folder(self) -> None:
+        """浏览文件夹（代理到 BasicSettingsView）"""
         if hasattr(self, '_basic_view'):
             self._basic_view.browse_folder()
-    def browse_output_dir(self):
+
+    def browse_output_dir(self) -> None:
+        """浏览输出目录（代理到 BasicSettingsView）"""
         if hasattr(self, '_basic_view'):
             self._basic_view.browse_output_dir()
 
-    def setup_metadata_tab(self, parent):
+    def setup_metadata_tab(self, parent: ttk.Frame) -> None:
         """设置元数据标签页"""
         parent.columnconfigure(0, weight=1)
         parent.rowconfigure(0, weight=1)
@@ -136,18 +164,23 @@ class UIBuilder:
         self._metadata_view = mv
 
     # 兼容旧接口：由 MetadataView 接管，此处留空占位避免外部调用报错
-    def load_metadata_to_tree(self):
+    def load_metadata_to_tree(self) -> None:
+        """兼容旧接口：由 MetadataView 接管"""
         pass
-    def add_or_update_metadata(self):
+    def add_or_update_metadata(self) -> None:
+        """兼容旧接口：由 MetadataView 接管"""
         pass
-    def remove_metadata(self):
+    def remove_metadata(self) -> None:
+        """兼容旧接口：由 MetadataView 接管"""
         pass
-    def on_metadata_select(self, _event):
+    def on_metadata_select(self, _event: Any) -> None:
+        """兼容旧接口：由 MetadataView 接管"""
         pass
-    def clear_metadata_entries(self):
+    def clear_metadata_entries(self) -> None:
+        """兼容旧接口：由 MetadataView 接管"""
         pass
 
-    def create_button_frame(self, parent):
+    def create_button_frame(self, parent: ttk.Frame) -> ttk.Frame:
         """创建按钮区域"""
         button_frame = ttk.Frame(parent)
 
@@ -160,13 +193,13 @@ class UIBuilder:
 
         return button_frame
 
-    def create_status_frame(self, parent):
+    def create_status_frame(self, parent: ttk.Frame) -> ttk.Frame:
         """兼容旧接口：现已由 StatusBar 替代"""
         status = StatusBar(parent, self.log_manager)
         self._status = status
         return status.build()
 
-    def center_window(self):
+    def center_window(self) -> None:
         """设置窗口居中"""
         self.root.update_idletasks()
         width = self.root.winfo_width()
@@ -175,51 +208,35 @@ class UIBuilder:
         y = (self.root.winfo_screenheight() // 2) - (height // 2)
         self.root.geometry(f'{width}x{height}+{x}+{y}')
 
-    # 事件处理方法
-    def on_mode_change(self):
-        if hasattr(self, '_basic_view'):
-            self._basic_view.on_mode_change()
-    def browse_input(self):
-        if hasattr(self, '_basic_view'):
-            self._basic_view.browse_input()
-    def browse_pdf(self):
-        if hasattr(self, '_basic_view'):
-            self._basic_view.browse_pdf()
-    def browse_folder(self):
-        if hasattr(self, '_basic_view'):
-            self._basic_view.browse_folder()
-    def browse_output_dir(self):
-        if hasattr(self, '_basic_view'):
-            self._basic_view.browse_output_dir()
-
-    def preview_settings(self):
+  
+    def preview_settings(self) -> None:
         """预览当前设置"""
         self.dialog.alert_info("设置预览", self.config.get_settings_preview())
 
-    def reset_settings(self):
+    def reset_settings(self) -> None:
         """重置设置到默认值"""
         if self.dialog.confirm_yesno("确认重置", "确定要重置所有设置到默认值吗？"):
             self.config.reset_to_defaults()
 
-    def export_settings(self):
+    def export_settings(self) -> None:
         """导出设置到文件"""
         self.settings_io.export_settings()
 
-    def import_settings(self):
+    def import_settings(self) -> None:
         """从文件导入设置"""
         self.settings_io.import_settings()
 
-    def show_about(self):
+    def show_about(self) -> None:
         """显示关于对话框"""
         about_text = Constants.ABOUT_TEXT.format(version=Constants.ABOUT_VERSION)
         self.dialog.alert_info("关于", about_text)
 
-    def open_output_folder(self):
+    def open_output_folder(self) -> None:
         """打开输出文件夹"""
         if not self.config.open_output_folder():
             self.dialog.alert_warn("警告", "输出文件夹不存在")
 
-    def _handle_convert_click(self):
+    def _handle_convert_click(self) -> None:
         """内部转换按钮点击处理"""
         if self.on_convert_click:
             self.on_convert_click()
@@ -227,13 +244,13 @@ class UIBuilder:
             print("转换按钮被点击，但没有绑定处理函数")
             messagebox.showwarning("警告", "转换功能尚未初始化")
 
-    def start_progress(self):
+    def start_progress(self) -> None:
         """启动进度条"""
         self.convert_button.config(state='disabled')
         if hasattr(self, '_status'):
             self._status.start()
 
-    def stop_progress(self):
+    def stop_progress(self) -> None:
         """停止进度条"""
         if hasattr(self, '_status'):
             self._status.stop()

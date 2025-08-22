@@ -84,6 +84,11 @@ class Constants:
     
     # 默认值
     DEFAULT_TILE_SIZE = 512
+    
+    # 应用信息
+    VERSION = "0.1"
+    AUTHOR = "PDF2IIIF Team"
+    COPYRIGHT = "Copyright © 2024 PDF2IIIF Team. All rights reserved."
     DEFAULT_API_VERSION = "3"
 
     
@@ -171,6 +176,147 @@ class AppConfig:
         
         # 添加默认元数据
         self.add_default_metadata()
+
+    def validate_all(self):
+        """验证所有配置项的有效性"""
+        errors = []
+        
+        # 验证瓦片大小
+        try:
+            self.validate_tile_size(self.tile_size.get())
+        except ValueError as e:
+            errors.append(f"瓦片大小: {e}")
+        
+        # 验证API版本
+        try:
+            self.validate_api_version(self.api_version.get())
+        except ValueError as e:
+            errors.append(f"API版本: {e}")
+        
+        # 验证并发任务数
+        try:
+            self.validate_concurrent_jobs(self.max_concurrent_jobs.get())
+        except ValueError as e:
+            errors.append(f"并发任务数: {e}")
+        
+        # 验证URI
+        try:
+            self.validate_uri(self.base_uri.get())
+        except ValueError as e:
+            errors.append(f"基础URI: {e}")
+        
+        try:
+            self.validate_uri(self.base_image_uri.get())
+        except ValueError as e:
+            errors.append(f"基础图像URI: {e}")
+        
+        # 验证外部服务器配置
+        if self.use_external_image_server.get():
+            try:
+                self.validate_cantaloupe_url(self.cantaloupe_base_url.get())
+            except ValueError as e:
+                errors.append(f"Cantaloupe URL: {e}")
+        
+        # 验证路径
+        try:
+            if self.output_dir.get():
+                self.validate_output_dir(self.output_dir.get())
+        except ValueError as e:
+            errors.append(f"输出目录: {e}")
+        
+        return errors
+
+    @staticmethod
+    def validate_tile_size(tile_size):
+        """验证瓦片大小"""
+        valid_sizes = [256, 512, 1024]
+        if tile_size not in valid_sizes:
+            raise ValueError(f"瓦片大小必须是 {valid_sizes} 之一，当前值: {tile_size}")
+        return True
+
+    @staticmethod
+    def validate_api_version(api_version):
+        """验证API版本"""
+        valid_versions = ["2", "3"]
+        if api_version not in valid_versions:
+            raise ValueError(f"API版本必须是 {valid_versions} 之一，当前值: {api_version}")
+        return True
+
+    @staticmethod
+    def validate_concurrent_jobs(concurrent_jobs):
+        """验证并发任务数"""
+        import os
+        cpu_count = os.cpu_count() or 2
+        max_safe = max(1, min(cpu_count - 1, 8))  # 最多8个，至少1个
+        
+        if not isinstance(concurrent_jobs, int) or concurrent_jobs < 1:
+            raise ValueError(f"并发任务数必须是正整数，当前值: {concurrent_jobs}")
+        
+        if concurrent_jobs > max_safe:
+            raise ValueError(f"并发任务数不能超过 {max_safe}（基于CPU核心数），当前值: {concurrent_jobs}")
+        
+        return True
+
+    @staticmethod
+    def validate_uri(uri):
+        """验证URI格式"""
+        if not uri or not isinstance(uri, str):
+            raise ValueError("URI不能为空")
+        
+        from urllib.parse import urlparse
+        try:
+            result = urlparse(uri)
+            if not all([result.scheme, result.netloc]):
+                raise ValueError("URI必须包含协议和域名")
+            
+            if result.scheme not in ['http', 'https']:
+                raise ValueError("URI协议必须是 http 或 https")
+                
+        except Exception as e:
+            raise ValueError(f"URI格式无效: {e}")
+        
+        return True
+
+    @staticmethod
+    def validate_cantaloupe_url(url):
+        """验证Cantaloupe URL"""
+        AppConfig.validate_uri(url)
+        
+        # 额外检查Cantaloupe特定的路径
+        from urllib.parse import urlparse
+        result = urlparse(url)
+        
+        # 检查是否包含IIIF路径
+        if 'iiif' not in result.path.lower():
+            raise ValueError("Cantaloupe URL应包含IIIF路径")
+        
+        return True
+
+    @staticmethod
+    def validate_output_dir(output_dir):
+        """验证输出目录"""
+        if not output_dir:
+            raise ValueError("输出目录不能为空")
+        
+        try:
+            path = Path(output_dir)
+            
+            # 检查路径长度
+            if len(str(path)) > 260:  # Windows路径长度限制
+                raise ValueError("输出路径过长")
+            
+            # 检查是否为绝对路径
+            if not path.is_absolute():
+                raise ValueError("输出目录必须是绝对路径")
+            
+            # 检查父目录是否存在
+            if path.parent.exists() and not os.access(path.parent, os.W_OK):
+                raise ValueError("输出目录父目录没有写入权限")
+            
+        except Exception as e:
+            raise ValueError(f"输出目录验证失败: {e}")
+        
+        return True
 
     def reset_to_defaults(self):
         """重置设置到默认值"""

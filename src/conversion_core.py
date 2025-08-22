@@ -6,13 +6,16 @@ from src.iiif_generator import generate_iiif
 
 def extract_images(logger, pdf_path):
     logger.log_message("从PDF提取图像...")
-    images = extract_images_from_pdf(pdf_path)
-    if not images:
-        logger.log_message("警告: 没有从PDF中提取到图像")
+    try:
+        with extract_images_from_pdf(pdf_path) as (images, temp_dir):
+            if not images:
+                logger.log_message("警告: 没有从PDF中提取到图像")
+                return [], None
+            logger.log_message(f"成功提取 {len(images)} 个图像")
+            return images, temp_dir
+    except Exception as e:
+        logger.log_message(f"提取图像时发生错误: {e}")
         return [], None
-    logger.log_message(f"成功提取 {len(images)} 个图像")
-    temp_dir = images[0].parent if images else None
-    return images, temp_dir
 
 
 def persist_if_external(logger, config, images, collection_label, issue_number):

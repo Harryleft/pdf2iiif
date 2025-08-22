@@ -25,10 +25,13 @@ def main():
 
 
     print("从PDF提取图像...")
-    images = extract_images_from_pdf(pdf_file)
-
-    if not images:
-        print("错误: 没有从PDF中提取到图像")
+    try:
+        with extract_images_from_pdf(pdf_file) as (images, temp_dir):
+            if not images:
+                print("错误: 没有从PDF中提取到图像")
+                sys.exit(1)
+    except Exception as e:
+        print(f"错误: 提取图像时发生错误: {e}")
         sys.exit(1)
 
     print("生成IIIF清单...")

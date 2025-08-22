@@ -1,21 +1,14 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 from src.config import Constants
-
-# 说明：避免跨文件分散，UI子视图/服务在本文件中实现（已完成内聚化重构）
-from typing import Any
-
-
-# 占位导入的类名在本文件中已有实现
-AdvancedSettingsView = None  # type: ignore
-BasicSettingsView = None  # type: ignore
-DialogService = None  # type: ignore
-MenuBuilder = None  # type: ignore
-MetadataView = None  # type: ignore
-SettingsIO = None  # type: ignore
-StatusBar = None  # type: ignore
-UIActions = None  # type: ignore
-
+from src.ui.basic_settings import BasicSettingsView
+from src.ui.data_service import DialogService
+from src.ui.menu_builder import MenuBuilder
+from src.ui.setting_io import SettingsIO
+from src.ui.status_bar import StatusBar
+from src.ui.advanced_settings import AdvancedSettingsView
+from src.ui.metadata import MetadataView
+from src.ui.ui_actions import UIActions
 
 class UIBuilder:
     """UI构建器，负责创建和管理UI组件"""

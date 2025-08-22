@@ -2,17 +2,23 @@ import tkinter as tk
 from tkinter import scrolledtext, ttk
 import queue
 import sys
+import threading
 from pathlib import Path
-from config import Constants
+from src.config import Constants
 
 
 class LogManager:
     """日志管理类，负责处理日志记录和显示"""
     def __init__(self, root):
         self.root = root
-        self.log_queue = queue.Queue()
+        self.log_queue = queue.Queue(maxsize=10000)  # 限制队列大小防止内存泄漏
         self.log_text = None
         self.status_label = None
+        self._log_lock = threading.Lock()  # 添加锁保护
+        self.max_log_lines = 1000  # 最大日志行数
+        self.log_lines_count = 0
+        self._stop_event = threading.Event()
+        self._main_thread_id = threading.get_ident()  # 记录主线程ID
 
     def setup_log_area(self, parent):
         """设置日志显示区域"""
@@ -36,32 +42,89 @@ class LogManager:
         self.status_label = label
 
     def update_status(self, message):
-        """更新状态标签"""
+        """线程安全的状态更新"""
         if self.status_label:
-            self.status_label.config(text=message)
+            if threading.get_ident() == self._main_thread_id:
+                # 主线程中直接更新
+                self.status_label.config(text=message)
+            else:
+                # 非主线程中使用after方法
+                self.root.after(0, lambda: self.status_label.config(text=message))
 
     def log_message(self, message):
-        """添加日志消息到队列"""
-        self.log_queue.put(message)
+        """线程安全的日志记录"""
+        with self._log_lock:
+            try:
+                # 非阻塞方式添加消息，队列满时丢弃旧消息
+                if self.log_queue.full():
+                    try:
+                        self.log_queue.get_nowait()  # 丢弃最旧的消息
+                    except queue.Empty:
+                        pass
+                self.log_queue.put(message)
+            except Exception:
+                pass  # 静默处理队列错误
 
     def check_queue(self):
-        """检查队列中的日志消息并显示"""
+        """线程安全的队列检查和显示"""
+        if self._stop_event.is_set():
+            return
+            
         try:
-            while True:
-                message = self.log_queue.get_nowait()
-                self.log_text.insert(tk.END, message + "\n")
-                self.log_text.see(tk.END)
-                self.root.update_idletasks()
-        except queue.Empty:
+            messages = []
+            processed_count = 0
+            
+            # 批量处理消息，避免阻塞GUI
+            while processed_count < 100:  # 每次最多处理100条
+                try:
+                    message = self.log_queue.get_nowait()
+                    messages.append(message)
+                    processed_count += 1
+                except queue.Empty:
+                    break
+            
+            if messages:
+                # 在主线程中更新GUI
+                self.root.after(0, lambda: self._update_log_display(messages))
+                
+        except Exception as e:
+            # 静默处理错误，避免影响主程序
             pass
         finally:
-            self.root.after(Constants.LOG_CHECK_INTERVAL, self.check_queue)
+            if not self._stop_event.is_set():
+                self.root.after(Constants.LOG_CHECK_INTERVAL, self.check_queue)
+    
+    def _update_log_display(self, messages):
+        """在主线程中更新日志显示"""
+        if not self.log_text:
+            return
+            
+        for message in messages:
+            self.log_text.insert(tk.END, message + "\n")
+            self.log_lines_count += 1
+            
+            # 清理旧日志，防止内存泄漏
+            if self.log_lines_count > self.max_log_lines:
+                self.log_text.delete(1.0, f"{self.log_lines_count - self.max_log_lines}.0")
+                self.log_lines_count = self.max_log_lines
+        
+        self.log_text.see(tk.END)
 
     def clear_log(self):
         """清除日志"""
         if self.log_text:
             self.log_text.delete(1.0, tk.END)
+            self.log_lines_count = 0
             self.update_status("日志已清除")
+    
+    def stop(self):
+        """停止日志管理器"""
+        self._stop_event.set()
+    
+    def restart(self):
+        """重启日志管理器"""
+        self._stop_event.clear()
+        self.check_queue()
 
 
 class LogRedirector:

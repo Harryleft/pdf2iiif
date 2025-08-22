@@ -1,9 +1,9 @@
 import tkinter as tk
 
-from config import AppConfig
-from logger import LogManager, ConversionLogger
+from src.config import AppConfig
+from src.logger import LogManager, ConversionLogger
 from src.ui.ui_components import UIBuilder
-from conversion_controller import Converter
+from src.conversion_controller import Converter
 
 
 class PDF2IIIFApp:

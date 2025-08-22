@@ -46,6 +46,14 @@ class Converter:
             print("输入验证失败")
             return
 
+        # 验证配置参数
+        config_errors = self.config.validate_all()
+        if config_errors:
+            print("配置验证失败:")
+            for error in config_errors:
+                print(f"  - {error}")
+            return
+
         print("输入验证成功，准备开始转换")
 
         # 禁用转换按钮并启动进度条
@@ -294,54 +302,59 @@ class Converter:
         纯业务处理：提取图像、生成IIIF、更新集合、清理临时目录。
         返回结构: {"success": bool, "image_count": int, "manifest_info": dict|None}
         """
-        # 1) 提取图像
-        images, temp_dir = core_extract_images(self.logger, pdf_path)
-        if not images:
-            # 无图像时也需要清理临时目录，避免资源泄漏
-            try:
-                core_cleanup_temp(self.logger, temp_dir)
-            finally:
-                pass
-            return {"success": False, "image_count": 0, "manifest_info": None}
-
-        # 2) 外部模式下持久化
-        use_external = bool(getattr(self.config, 'use_external_image_server').get())
-        if use_external:
-            ok, images = core_persist_if_external(self.logger, self.config, images, collection_label, issue_number)
-            if not ok:
-                # 持久化失败时同样清理临时目录
-                try:
-                    core_cleanup_temp(self.logger, temp_dir)
-                finally:
-                    pass
+        images = None
+        temp_dir = None
+        manifest_info = None
+        
+        try:
+            # 1) 提取图像
+            images, temp_dir = core_extract_images(self.logger, pdf_path)
+            if not images:
                 return {"success": False, "image_count": 0, "manifest_info": None}
 
-        # 3) 计算 base_image_uri
-        base_image_uri = core_compute_base_image_uri(self.config, use_external)
+            # 2) 外部模式下持久化
+            use_external = bool(getattr(self.config, 'use_external_image_server').get())
+            if use_external:
+                ok, images = core_persist_if_external(self.logger, self.config, images, collection_label, issue_number)
+                if not ok:
+                    return {"success": False, "image_count": 0, "manifest_info": None}
 
-        # 4) 生成 Manifest
-        manifest_info = core_generate_manifest(
-            logger=self.logger,
-            config=self.config,
-            images=images,
-            pdf=pdf_path,
-            collection_label=collection_label,
-            issue_number=issue_number,
-            metadata=metadata,
-            manifest_label=manifest_label,
-            manifest_summary=manifest_summary,
-            base_image_uri=base_image_uri,
-            use_external=use_external,
-        )
+            # 3) 计算 base_image_uri
+            base_image_uri = core_compute_base_image_uri(self.config, use_external)
 
-        # 5) 更新集合（单文件或非批处理时）
-        if update_collection and manifest_info:
-            self._update_collection_single(collection_label, manifest_info)
+            # 4) 生成 Manifest
+            manifest_info = core_generate_manifest(
+                logger=self.logger,
+                config=self.config,
+                images=images,
+                pdf=pdf_path,
+                collection_label=collection_label,
+                issue_number=issue_number,
+                metadata=metadata,
+                manifest_label=manifest_label,
+                manifest_summary=manifest_summary,
+                base_image_uri=base_image_uri,
+                use_external=use_external,
+            )
 
-        # 6) 清理临时目录
-        core_cleanup_temp(self.logger, temp_dir)
+            # 5) 更新集合（单文件或非批处理时）
+            if update_collection and manifest_info:
+                self._update_collection_single(collection_label, manifest_info)
 
-        return {"success": True, "image_count": len(images), "manifest_info": manifest_info}
+            return {"success": True, "image_count": len(images), "manifest_info": manifest_info}
+            
+        except Exception as e:
+            self.logger.log_message(f"处理PDF时发生错误: {e}")
+            import traceback
+            traceback.print_exc()
+            return {"success": False, "image_count": len(images) if images else 0, "manifest_info": None}
+        finally:
+            # 确保在任何情况下都清理临时目录
+            if temp_dir:
+                try:
+                    core_cleanup_temp(self.logger, temp_dir)
+                except Exception as cleanup_error:
+                    self.logger.log_message(f"清理临时目录时发生错误: {cleanup_error}")
 
     # ----------------- 私有辅助方法（仅在本文件内使用） -----------------
     def _validate_batch_inputs(self):

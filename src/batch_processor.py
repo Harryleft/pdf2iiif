@@ -12,15 +12,23 @@ except ImportError:
 
 
 def get_optimal_concurrent_count(config):
-    """根据系统资源获取最优并发任务数"""
+    """根据系统资源获取最优并发任务数
+    
+    业务目标: 在保证系统稳定性的前提下最大化批处理效率
+    策略: 采用保守的并发策略，避免资源耗尽导致转换失败
+    """
     try:
         # 获取系统资源信息
         cpu_count = os.cpu_count() or 2
         
         # 基础计算：保守估计，使用CPU核心数的1.5倍
+        # 业务考虑: PDF转换是I/O密集型操作，适度并发可提升效率
+        # 安全限制: 最多8个并发，避免系统资源耗尽
         base_count = max(1, min(cpu_count * 3 // 2, 8))
         
         # 如果有psutil，根据内存调整
+        # 业务背景: PDF转换需要大量内存，特别是处理大文件时
+        # 内存策略: 低内存环境(<4GB)减少并发，高内存环境(>16GB)适度增加
         if HAS_PSUTIL:
             try:
                 memory_gb = psutil.virtual_memory().total / (1024**3)
@@ -42,7 +50,11 @@ def get_optimal_concurrent_count(config):
 
 
 def check_system_resources():
-    """检查系统资源是否足够进行批处理"""
+    """检查系统资源是否足够进行批处理
+    
+    业务目标: 在批处理开始前预检查资源，避免中途失败
+    资源要求: 确保每个转换任务都有足够的内存和磁盘空间
+    """
     try:
         # 如果有psutil，进行详细的资源检查
         if HAS_PSUTIL:
@@ -51,10 +63,12 @@ def check_system_resources():
                 disk = psutil.disk_usage(os.getcwd())
                 
                 # 内存检查：至少需要1GB可用内存
+                # 业务背景: 单个PDF转换可能需要数百MB内存，预留缓冲空间
                 if memory.available < 1024 * 1024 * 1024:
                     raise Exception(f"可用内存不足: {memory.available / (1024**3):.1f}GB < 1GB")
                 
                 # 磁盘空间检查：至少需要10GB可用空间
+                # 业务考虑: IIIF瓦片文件会占用大量磁盘空间（原图+多级缩略图）
                 if disk.free < 10 * 1024 * 1024 * 1024:
                     raise Exception(f"可用磁盘空间不足: {disk.free / (1024**3):.1f}GB < 10GB")
             except Exception as e:
@@ -76,6 +90,15 @@ def check_system_resources():
 
 def run_batch(config, logger, is_pdf_processed_cb, convert_single_pdf_cb):
     """执行批处理：扫描、过滤、并发转换，返回统计与文件列表。
+    
+    业务流程:
+    1. 资源预检查 - 确保系统有足够资源
+    2. 文件扫描 - 发现所有待处理的PDF文件
+    3. 智能过滤 - 跳过已处理的文件，支持断点续传
+    4. 并发转换 - 使用线程池提高处理效率
+    5. 结果统计 - 提供详细的处理报告
+    
+    业务价值: 大幅提升大量PDF文件的转换效率，支持断点续传
 
     返回 dict:
       {
@@ -105,6 +128,8 @@ def run_batch(config, logger, is_pdf_processed_cb, convert_single_pdf_cb):
     pdf_files = list(folder_path.glob("*.pdf"))
 
     # 过滤已处理的PDF文件
+    # 业务特性: 支持断点续传，避免重复处理已完成的文件
+    # 性能优化: 通过检查输出目录判断文件是否已处理
     unprocessed_files = []
     skipped_count = 0
     for pdf_file in pdf_files:
@@ -136,12 +161,18 @@ def run_batch(config, logger, is_pdf_processed_cb, convert_single_pdf_cb):
             'failed': failed_conversions,
         }
 
+    # 使用线程池并发处理，大幅提升批处理效率
+    # 业务选择: ThreadPoolExecutor适合I/O密集型的PDF转换任务
+    # 资源管理: 自动控制并发数，避免系统过载
     with concurrent.futures.ThreadPoolExecutor(max_workers=optimal_concurrent) as executor:
         future_to_pdf = {
             executor.submit(convert_single_pdf_cb, pdf_file, i + 1, len(unprocessed_files)): pdf_file
             for i, pdf_file in enumerate(unprocessed_files)
         }
 
+        # 监控任务完成状态，设置合理的超时时间
+        # 业务考虑: 单个PDF转换不应超过5分钟，整个批处理不超过1小时
+        # 错误处理: 捕获超时和异常，确保单个文件失败不影响整体批处理
         for future in concurrent.futures.as_completed(future_to_pdf, timeout=3600):  # 1小时超时
             pdf_file = future_to_pdf[future]
             try:

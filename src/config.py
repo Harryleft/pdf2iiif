@@ -6,19 +6,29 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 class PathConfig:
-    IIIF_DIR_NAME = "iiif"
-    MANIFEST_DIR_NAME = "manifest"
-    IMAGES_DIR_NAME = "images"
-    RAW_IMAGES_DIR_NAME = "raw_images"
-    IMAGE_SUBDIR_NAME = "00"  # 图像子目录名称
-    COLLECTION_FILENAME = "collection.json"
-    MANIFEST_FILENAME = "manifest.json"
-    DEFAULT_OUTPUT_DIR = str(PROJECT_ROOT / "output")
+    """IIIF文件路径配置
+    
+    业务目标: 标准化IIIF资源存储结构，确保符合IIIF规范
+    设计原则: 层次化目录结构，支持大量文件的有序管理
+    """
+    IIIF_DIR_NAME = "iiif"  # IIIF资源根目录
+    MANIFEST_DIR_NAME = "manifest"  # 清单文件目录
+    IMAGES_DIR_NAME = "images"  # 图像资源目录
+    RAW_IMAGES_DIR_NAME = "raw_images"  # 原始图像目录
+    IMAGE_SUBDIR_NAME = "00"  # 图像子目录名称 - 固定为00符合IIIF规范
+    COLLECTION_FILENAME = "collection.json"  # 集合清单文件名
+    MANIFEST_FILENAME = "manifest.json"  # 单个文档清单文件名
+    DEFAULT_OUTPUT_DIR = str(PROJECT_ROOT / "output")  # 默认输出目录
 
 
 # 为了向后兼容，保留IIIFConfig类但使用ManifestFieldManager的常量
 class IIIFConfig:
-    """IIIF配置类 - 现在使用ManifestFieldManager的常量"""
+    """IIIF配置类 - 现在使用ManifestFieldManager的常量
+    
+    业务背景: IIIF (International Image Interoperability Framework) 是数字图像的国际标准
+    设计目标: 确保生成的IIIF资源符合规范，支持各种IIIF查看器
+    架构决策: 使用ManifestFieldManager统一管理IIIF字段，保证一致性
+    """
     
     def __init__(self):
         # 延迟导入以避免循环依赖
@@ -89,7 +99,11 @@ for attr in ['API_VERSION', 'LANGUAGE', 'LICENSE', 'IMAGE_SERVICE_TYPE', 'IMAGE_
 
 
 class Constants:
-    """存储应用程序中使用的常量"""
+    """应用程序常量配置
+    
+    业务目标: 集中管理应用程序的全局配置，确保一致性
+    设计原则: 环境敏感配置，支持开发和生产环境的差异化
+    """
     # UI相关常量
     WINDOW_TITLE = "PDF转IIIF工具 v 0.1"
     WINDOW_WIDTH = 900
@@ -113,7 +127,12 @@ class Constants:
     # 环境相关配置 - 通过环境变量区分开发和部署环境
     @staticmethod
     def get_base_uri():
-        """根据环境变量获取基础URI"""
+        """根据环境变量获取基础URI
+        
+        业务策略: 环境敏感的URI配置，支持灵活部署
+        开发环境: 本地开发服务器，便于调试和测试
+        生产环境: 公共访问地址，支持外部IIIF查看器访问
+        """
         env = os.getenv('IIIF_ENV', 'production')  # 默认为生产环境
         if env.lower() == 'development':
             return f"http://localhost:8000/{PathConfig.IIIF_DIR_NAME}"
@@ -130,18 +149,20 @@ class Constants:
     API_VERSION_OPTIONS = ["2", "3"]
 
     # IIIF配置字典
+    # 业务价值: 确保生成的IIIF资源符合国际标准，支持各种IIIF兼容的查看器
+    # 技术选择: 使用IIIF Presentation API 3.0和Image API 3.0，支持最新功能
     IIIF_CONFIG = {
-        # 语言配置
+        # 语言配置 - 支持中文内容显示
         "language": "zh-Hans",
 
-        # 权限配置
+        # 权限配置 - 使用标准化的权利声明
         "rights": "https://rightsstatements.org/vocab/NoC-CR/1.0/",
 
-        # 图像服务配置
+        # 图像服务配置 - 支持动态图像缩放和裁剪
         "image_service_type": "ImageService3",
         "image_service_level": "level0",
 
-        # IIIF上下文配置
+        # IIIF上下文配置 - 确保IIIF查看器正确解析资源
         "presentation_context": "https://iiif.io/api/presentation/3/context.json",
         "image_context": "https://iiif.io/api/image/3/context.json"
     }
@@ -163,7 +184,11 @@ class Constants:
 
 
 class AppConfig:
-    """应用程序配置类，负责管理所有配置项"""
+    """应用程序配置类，负责管理所有配置项
+    
+    业务目标: 提供统一的配置管理接口，支持用户自定义和验证
+    设计特点: 使用Tkinter变量实现UI绑定，支持实时配置更新
+    """
 
     def __init__(self):
         # 初始化变量
@@ -197,7 +222,11 @@ class AppConfig:
         self.add_default_metadata()
 
     def validate_all(self):
-        """验证所有配置项的有效性"""
+        """验证所有配置项的有效性
+        
+        业务目标: 在转换开始前确保所有配置正确，避免中途失败
+        验证策略: 全面检查各个配置项，提供详细的错误信息
+        """
         errors = []
 
         # 验证瓦片大小
@@ -247,7 +276,12 @@ class AppConfig:
 
     @staticmethod
     def validate_tile_size(tile_size):
-        """验证瓦片大小"""
+        """验证瓦片大小
+        
+        业务背景: IIIF瓦片大小影响图像加载性能和查看体验
+        技术限制: 只支持标准的2的幂次方尺寸，确保兼容性
+        推荐选择: 512px在性能和效果之间取得良好平衡
+        """
         valid_sizes = [256, 512, 1024]
         if tile_size not in valid_sizes:
             raise ValueError(
@@ -265,7 +299,12 @@ class AppConfig:
 
     @staticmethod
     def validate_concurrent_jobs(concurrent_jobs):
-        """验证并发任务数"""
+        """验证并发任务数
+        
+        业务考虑: 批处理效率与系统稳定性的平衡
+        安全策略: 基于CPU核心数动态计算安全上限
+        性能优化: 保留一个CPU核心给系统和其他进程
+        """
         import os
         cpu_count = os.cpu_count() or 2
         max_safe = max(1, min(cpu_count - 1, 8))  # 最多8个，至少1个
@@ -430,7 +469,11 @@ class AppConfig:
                         self.cantaloupe_base_url.set(value)
 
     def parse_pdf_path(self, pdf_path):
-        """从PDF路径中解析报刊名称和期次号"""
+        """从PDF路径中解析报刊名称和期次号
+        
+        业务价值: 自动识别PDF文件的元数据，减少手动输入
+        智能解析: 根据文件路径结构推断报刊信息和期次
+        """
         try:
             # 使用新的LabelGenerator
             from src.manifest import LabelGenerator
@@ -449,7 +492,11 @@ class AppConfig:
             print(f"解析PDF路径时出错: {e}")
 
     def add_default_metadata(self):
-        """添加默认元数据"""
+        """添加默认元数据
+        
+        业务目标: 确保每个IIIF资源都有基本的描述信息
+        标准化: 使用MetadataManager提供标准化元数据
+        """
         # 使用新的MetadataManager
         from src.manifest import MetadataManager
         metadata_manager = MetadataManager()

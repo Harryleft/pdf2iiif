@@ -1,12 +1,8 @@
 import threading
-from pathlib import Path
-import time
 import tkinter.messagebox as messagebox
-import re
+from pathlib import Path
 
-# 导入原有的功能函数（统一绝对导入）
-from src.utils import update_newspaper_collection
-from src.utils import to_pinyin, ensure_dirs
+from src.batch_processor import run_batch
 from src.config import PathConfig
 from src.conversion_core import (
     extract_images as core_extract_images,
@@ -15,7 +11,9 @@ from src.conversion_core import (
     generate_manifest as core_generate_manifest,
     cleanup_temp as core_cleanup_temp,
 )
-from src.batch_processor import run_batch
+from src.utils import to_pinyin
+# 导入原有的功能函数（统一绝对导入）
+from src.utils import update_newspaper_collection
 
 
 class Converter:

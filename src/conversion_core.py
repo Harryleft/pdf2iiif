@@ -79,20 +79,16 @@ def generate_manifest(logger, config, images, pdf, collection_label, issue_numbe
     业务价值: 使PDF内容可以通过Web浏览器进行高质量浏览和交互
     """
     logger.log_message("生成IIIF清单和瓦片/服务...")
-    return generate_iiif(
-        images=images,
-        pdf=pdf,
-        collection_label=collection_label,
-        issue_number=issue_number,
-        metadata=metadata,
-        manifest_label=manifest_label,
-        manifest_summary=manifest_summary,
-        base_uri=config.base_uri.get(),
-        base_image_uri=base_image_uri,
-        output_path=config.output_dir.get(),
-        tile_size=config.tile_size.get(),
-        use_external_image_server=use_external,
-    )
+    return generate_iiif(images=images, pdf=pdf,
+                         collection_label=collection_label,
+                         issue_number=issue_number, metadata=metadata,
+                         manifest_label=manifest_label,
+                         manifest_summary=manifest_summary,
+                         base_uri=config.base_uri.get(),
+                         base_image_uri=base_image_uri,
+                         output_path=config.output_dir.get(),
+                         tile_size=config.tile_size.get(),
+                         use_external_image_server=use_external)
 
 
 def cleanup_temp(logger, temp_dir):

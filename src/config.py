@@ -12,7 +12,7 @@ class PathConfig:
     设计原则: 层次化目录结构，支持大量文件的有序管理
     """
     IIIF_DIR_NAME = "iiif"  # IIIF资源根目录
-    MANIFEST_DIR_NAME = "manifest"  # 清单文件目录
+    MANIFEST_DIR_NAME = "manifests"  # 清单文件目录
     IMAGES_DIR_NAME = "images"  # 图像资源目录
     RAW_IMAGES_DIR_NAME = "raw_images"  # 原始图像目录
     IMAGE_SUBDIR_NAME = "00"  # 图像子目录名称 - 固定为00符合IIIF规范
@@ -135,9 +135,9 @@ class Constants:
         """
         env = os.getenv('IIIF_ENV', 'production')  # 默认为生产环境
         if env.lower() == 'development':
-            return f"http://localhost:8000/{PathConfig.IIIF_DIR_NAME}"
+            return f"http://localhost:8000/{PathConfig.IIIF_DIR_NAME}/3"
         else:
-            return f"https://ai4dh.cn/{PathConfig.IIIF_DIR_NAME}"
+            return f"https://www.ai4dh.cn/{PathConfig.IIIF_DIR_NAME}/3"
 
     # 保持向后兼容的默认值
     DEFAULT_BASE_URI = get_base_uri.__func__()

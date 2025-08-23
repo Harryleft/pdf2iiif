@@ -106,7 +106,7 @@ def extract_images_from_pdf(pdf_path):
 def update_newspaper_collection(collection_path, collection_label, manifest_info, base_uri):
     """更新报纸的顶层Collection，添加新的Manifest。"""
     collection_slug = to_pinyin(collection_label)
-    collection_id = f"{base_uri}/{collection_slug}/{PathConfig.COLLECTION_FILENAME}"
+    collection_id = f"{base_uri}/{PathConfig.MANIFEST_DIR_NAME}/{collection_slug}/{PathConfig.COLLECTION_FILENAME}"
 
     label_value = manifest_info["label"]
     label_dict = {IIIFConfig.LANGUAGE: [label_value]} if isinstance(label_value, str) else label_value

@@ -51,8 +51,10 @@
     }
 
     async function loadCatalog(){
-      const collectionPath = getParam('collection') || 'iiif/shenghuozhoukan/collection.json';
-      const url = `${getBaseUrl()}/${collectionPath.replace(/^\//,'')}`;
+      const collectionPath = getParam('collection') || 'iiif/manifests/shenghuozhoukan/collection.json';
+      const baseUrl = getBaseUrl();
+      const url = `${baseUrl}/${collectionPath.replace(/^\//,'')}`;
+      
       try{
         const r = await fetch(url);
         if(!r.ok) throw new Error(r.statusText);
@@ -62,7 +64,20 @@
           title: (it.label?.['zh-CN']?.[0])||(it.label?.zh?.[0])||(it.label?.en?.[0])||'未知期刊',
           summary: (it.summary?.['zh-CN']?.[0])||(it.summary?.zh?.[0])||(it.summary?.en?.[0])||''
         }));
-      }catch(e){ console.error(e); return []; }
+      }catch(e){ 
+        console.error('加载目录失败:', e);
+        // 如果是 CORS 错误，显示提示信息
+        if(e.message.includes('CORS') || e.message.includes('blocked by CORS policy')) {
+          console.log('CORS 错误：请使用本地服务器或配置 CORS 代理');
+          return [{
+            i: 0,
+            manifest: 'https://www.ai4dh.cn/iiif/3/manifests/shenghuozhoukan/di01juandi001qi/manifest.json',
+            title: '生活周刊 - 第一期',
+            summary: 'CORS 错误示例 - 请使用本地服务器访问'
+          }];
+        }
+        return []; 
+      }
     }
 
     function render(list){
@@ -76,13 +91,21 @@
         const item = e.target.closest('.catalog-item'); if(!item) return;
         document.querySelectorAll('.catalog-item').forEach(n=>n.classList.remove('active'));
         item.classList.add('active');
-        const manifest = item.dataset.manifest;
+        let manifest = item.dataset.manifest;
         console.log('点击目录项，加载清单:', manifest);
+        
+        // 如果是本地开发环境且是外部 URL，使用代理
+        const baseUrl = getBaseUrl();
+        if(baseUrl.includes('localhost') && manifest.startsWith('https://')) {
+          manifest = `/proxy?url=${encodeURIComponent(manifest)}`;
+          console.log('使用代理:', manifest);
+        }
+        
         // 把 manifest 传给 uv.html（用 hash 参数，URLAdaptor 会读取）
         const iframe = document.getElementById('uv-frame');
         // 添加时间戳参数，确保每次都重新加载 iframe
         const ts = Date.now();
-        const src = `uv.html?v=${ts}#?iiifManifestId=${encodeURIComponent(manifest)}&embedded=true`;
+        const src = `uv_simple.html?v=${ts}#?iiifManifestId=${encodeURIComponent(manifest)}&embedded=true`;
         console.log('iframe src:', src);
         iframe.src = src; // 强制更新 iframe 的 src，不再检查是否相同
       });

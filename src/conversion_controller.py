@@ -13,7 +13,7 @@ from src.conversion_core import (
 )
 from src.utils import to_pinyin
 # 导入原有的功能函数（统一绝对导入）
-from src.utils import update_newspaper_collection
+from src.utils import update_newspaper_collection, update_top_level_collection
 
 
 class Converter:
@@ -191,6 +191,17 @@ class Converter:
                             )
                 except Exception as batch_update_error:
                     self.logger.log_message(f"批量更新报刊Collection失败: {batch_update_error}")
+                
+                # 自动更新顶级集合
+                self.logger.log_message("批量处理完成后自动发现并更新顶级集合...")
+                try:
+                    update_top_level_collection(
+                        output_dir=self.config.output_dir.get(),
+                        base_uri=self.config.base_uri.get(),
+                        auto_discover=True
+                    )
+                except Exception as top_collection_error:
+                    self.logger.log_message(f"自动更新顶级集合失败: {top_collection_error}")
                 
                 # 显示完成消息
                 import tkinter.messagebox as messagebox
@@ -391,6 +402,17 @@ class Converter:
             manifest_info=manifest_info,
             base_uri=self.config.base_uri.get(),
         )
+        
+        # 自动更新顶级集合
+        self.logger.log_message("自动发现并更新顶级集合...")
+        try:
+            update_top_level_collection(
+                output_dir=self.config.output_dir.get(),
+                base_uri=self.config.base_uri.get(),
+                auto_discover=True
+            )
+        except Exception as e:
+            self.logger.log_message(f"自动更新顶级集合失败: {e}")
 
     def _batch_update_collections(self, collection_label, manifest_infos):
         if not manifest_infos:

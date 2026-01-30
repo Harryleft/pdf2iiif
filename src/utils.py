@@ -273,19 +273,152 @@ def _update_collection(collection_path, collection_id, collection_label, item_to
     _update_collection_with_lock(collection_path, collection_id, collection_label, item_to_add)
 
 
-def update_top_level_collection(output_dir, base_uri, newspaper_label):
-    """创建或更新顶级集合，指向各个报刊的子集合"""
-    top_level_collection_file = Path(output_dir) / PathConfig.IIIF_DIR_NAME / PathConfig.COLLECTION_FILENAME
-    top_level_collection_id = f"{base_uri}/{PathConfig.COLLECTION_FILENAME}"
+def auto_discover_publications(output_dir, base_uri):
+    """
+    自动发现输出目录中的所有刊物
+    
+    :param output_dir: 输出目录路径
+    :param base_uri: 基础URI
+    :return: 发现的刊物列表，每个刊物包含(name, slug, collection_id)
+    """
+    manifests_dir = Path(output_dir) / PathConfig.IIIF_DIR_NAME / PathConfig.MANIFEST_DIR_NAME
+    publications = []
+    
+    if not manifests_dir.exists():
+        print(f"警告: manifests目录不存在: {manifests_dir}")
+        return publications
+    
+    print(f"扫描刊物目录: {manifests_dir}")
+    
+    # 扫描manifests目录下的所有子目录
+    for item in manifests_dir.iterdir():
+        if item.is_dir():
+            # 检查是否包含collection.json文件
+            collection_file = item / PathConfig.COLLECTION_FILENAME
+            if collection_file.exists():
+                try:
+                    # 读取collection文件获取刊物名称
+                    with open(collection_file, 'r', encoding='utf-8') as f:
+                        collection_data = json.load(f)
+                    
+                    # 提取刊物名称
+                    label = collection_data.get('label', {})
+                    if isinstance(label, dict):
+                        publication_name = label.get('zh', [item.name])[0]
+                    else:
+                        publication_name = str(label) if label else item.name
+                    
+                    # 生成slug和collection_id
+                    slug = item.name
+                    collection_id = f"{base_uri}/{PathConfig.IIIF_DIR_NAME}/{PathConfig.MANIFEST_DIR_NAME}/{slug}/{PathConfig.COLLECTION_FILENAME}"
+                    
+                    publications.append({
+                        'name': publication_name,
+                        'slug': slug,
+                        'collection_id': collection_id,
+                        'path': collection_file
+                    })
+                    
+                    print(f"发现刊物: {publication_name} ({slug})")
+                    
+                except Exception as e:
+                    print(f"读取刊物collection失败 {collection_file}: {e}")
+                    continue
+    
+    print(f"总共发现 {len(publications)} 个刊物")
+    return publications
 
-    newspaper_slug = to_pinyin(newspaper_label)
-    newspaper_collection_id = f"{base_uri}/{newspaper_slug}/{PathConfig.COLLECTION_FILENAME}"
 
-    sub_collection_ref = Collection(id=newspaper_collection_id, label=newspaper_label)
+def update_top_level_collection(output_dir, base_uri, newspaper_label=None, auto_discover=False):
+    """
+    创建或更新顶级集合，指向各个报刊的子集合
+    
+    :param output_dir: 输出目录路径
+    :param base_uri: 基础URI
+    :param newspaper_label: 报刊标签（单个报刊添加时使用，可选）
+    :param auto_discover: 是否自动发现所有刊物
+    """
+    top_level_collection_file = Path(output_dir) / PathConfig.IIIF_DIR_NAME / PathConfig.MANIFEST_DIR_NAME / PathConfig.COLLECTION_FILENAME
+    top_level_collection_id = f"{base_uri}/{PathConfig.IIIF_DIR_NAME}/{PathConfig.MANIFEST_DIR_NAME}/{PathConfig.COLLECTION_FILENAME}"
+    
+    print(f"更新顶级集合: {top_level_collection_file}")
+    
+    if auto_discover:
+        # 自动发现模式：扫描所有刊物并重建顶级集合
+        publications = auto_discover_publications(output_dir, base_uri)
+        
+        if not publications:
+            print("警告: 未发现任何刊物，跳过顶级集合更新")
+            return
+        
+        # 创建简化的顶层collection
+        top_collection = Collection(
+            id=top_level_collection_id,
+            label={"zh": ["期刊刊物集合"]}
+        )
+        
+        # 添加所有刊物
+        for pub in publications:
+            sub_collection_ref = Collection(
+                id=pub['collection_id'],
+                label={"zh": [pub['name']]}
+            )
+            top_collection.items.append(sub_collection_ref)
+        
+        # 保存顶级collection
+        _save_collection_directly(top_level_collection_file, top_collection)
+        print(f"顶级集合已更新，包含 {len(publications)} 个刊物")
+        
+    else:
+        # 传统模式：添加单个刊物（向后兼容）
+        if not newspaper_label:
+            print("错误: 传统模式需要提供newspaper_label参数")
+            return
+        
+        newspaper_slug = to_pinyin(newspaper_label)
+        newspaper_collection_id = f"{base_uri}/{PathConfig.IIIF_DIR_NAME}/{PathConfig.MANIFEST_DIR_NAME}/{newspaper_slug}/{PathConfig.COLLECTION_FILENAME}"
+        
+        sub_collection_ref = Collection(id=newspaper_collection_id, label={"zh": [newspaper_label]})
+        
+        _update_collection(
+            collection_path=top_level_collection_file,
+            collection_id=top_level_collection_id,
+            collection_label="期刊刊物集合",
+            item_to_add=sub_collection_ref
+        )
 
-    _update_collection(
-        collection_path=top_level_collection_file,
-        collection_id=top_level_collection_id,
-        collection_label="所有报刊的集合",
-        item_to_add=sub_collection_ref
-    )
+
+def _save_collection_directly(collection_path, collection):
+    """
+    直接保存Collection到文件，用于重建整个集合
+    
+    :param collection_path: Collection文件路径
+    :param collection: Collection对象
+    """
+    temp_file = None
+    try:
+        # 确保目录存在
+        collection_path.parent.mkdir(parents=True, exist_ok=True)
+        
+        # 使用临时文件进行原子性写入
+        temp_file = collection_path.with_suffix('.tmp')
+        with open(temp_file, "w", encoding="utf-8") as f:
+            if HAS_FCNTL:
+                try:
+                    fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+                except (AttributeError, OSError):
+                    pass
+            f.write(collection.json(indent=2))
+        
+        # 原子性替换文件
+        temp_file.replace(collection_path)
+        print(f"已保存集合: {collection_path}")
+        
+    except Exception as e:
+        # 清理临时文件
+        if temp_file and temp_file.exists():
+            temp_file.unlink()
+        print(f"保存集合时出错: {e}")
+        import traceback
+        traceback.print_exc()
+        raise

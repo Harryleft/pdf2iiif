@@ -63,6 +63,9 @@ def main():
         
         print("更新顶级集合...")
         update_top_level_collection(PathConfig.DEFAULT_OUTPUT_DIR, Constants.get_base_uri(), collection_label)
+        
+        print("自动发现并更新顶级集合...")
+        update_top_level_collection(PathConfig.DEFAULT_OUTPUT_DIR, Constants.get_base_uri(), auto_discover=True)
 
     print("完成!")
     print(f"输出文件位于: {PathConfig.DEFAULT_OUTPUT_DIR}")

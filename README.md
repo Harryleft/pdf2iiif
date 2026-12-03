@@ -6,7 +6,6 @@
 
 [Python](https://img.shields.io/badge/Python-3.8+-blue.svg)
 [Pydantic](https://img.shields.io/badge/Pydantic-1.10+-green.svg)
-[License](https://img.shields.io/badge/License-Apache%202.0-orange.svg)
 
 </div>
 
@@ -38,7 +37,7 @@ python --version
 ### 2. 克隆项目
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/Harryleft/pdf2iiif.git
 cd pdf2iiif
 ```
 
@@ -309,13 +308,12 @@ pip install "pydantic>=1.9.2,<2.0.0"
 
 ## 📄 许可证
 
-本项目采用 Apache License 2.0 许可证。详见 [LICENSE](LICENSE) 文件。
+仓库保留了[上游项目](https://github.com/donaldgray/pdftomanifest)的 [LICENSE](LICENSE) 文件，正文为 MIT License，包含上游版权声明。
 
 ## 📞 联系方式
 
-- 项目主页：[GitHub Repository]
-- 问题反馈：[Issues]
-- 邮件：support@example.com
+- [项目主页](https://github.com/Harryleft/pdf2iiif)
+- [问题反馈](https://github.com/Harryleft/pdf2iiif/issues)
 
 ## 🙏 致谢
 

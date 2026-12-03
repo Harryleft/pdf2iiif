@@ -313,7 +313,6 @@ pip install "pydantic>=1.9.2,<2.0.0"
 ## 📞 联系方式
 
 - [项目主页](https://github.com/Harryleft/pdf2iiif)
-- [问题反馈](https://github.com/Harryleft/pdf2iiif/issues)
 
 ## 🙏 致谢
 
